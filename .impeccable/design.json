@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: Vibonomics",
+  "extensions": {
+    "colorMeta": {
+      "indigo-signal": { "role": "primary", "displayName": "Indigo Signal", "canonical": "var(--mantine-color-indigo-8)", "tonalRamp": ["#364fc7", "#3b5bdb", "#4263eb", "#4c6ef5", "#5c7cfa", "#91a7ff", "#bac8ff", "#edf2ff"] },
+      "indigo-signal-night": { "role": "primary", "displayName": "Indigo Signal Night", "canonical": "var(--mantine-color-indigo-4)", "tonalRamp": ["#364fc7", "#3b5bdb", "#4263eb", "#4c6ef5", "#748ffc", "#91a7ff", "#bac8ff", "#edf2ff"] },
+      "indigo-wash": { "role": "primary", "displayName": "Indigo Wash", "canonical": "var(--mantine-color-indigo-light)" },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "var(--mantine-color-body)" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "var(--mantine-color-text)" },
+      "board-night": { "role": "neutral", "displayName": "Board Night", "canonical": "var(--mantine-color-dark-7)", "tonalRamp": ["#141414", "#1f1f1f", "#242424", "#2e2e2e", "#3b3b3b", "#424242", "#828282", "#c9c9c9"] },
+      "panel-night": { "role": "neutral", "displayName": "Panel Night", "canonical": "var(--mantine-color-dark-6)" },
+      "ink-night": { "role": "neutral", "displayName": "Ink Night", "canonical": "var(--mantine-color-dark-0)" },
+      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "var(--mantine-color-gray-4)", "tonalRamp": ["#212529", "#343a40", "#495057", "#868e96", "#adb5bd", "#ced4da", "#e9ecef", "#f8f9fa"] },
+      "rule-night": { "role": "neutral", "displayName": "Rule Night", "canonical": "var(--mantine-color-dark-4)" },
+      "dimmed": { "role": "neutral", "displayName": "Dimmed", "canonical": "#6b7280 (theme.ts override of --mantine-color-dimmed)" },
+      "dimmed-night": { "role": "neutral", "displayName": "Dimmed Night", "canonical": "#a6a6a6 (theme.ts override of --mantine-color-dimmed)" },
+      "grade-high": { "role": "secondary", "displayName": "Grade High", "canonical": "tone('green') = light-dark(color-mix(in srgb, var(--mantine-color-green-9) 75%, black), var(--mantine-color-green-3))", "tonalRamp": ["#2b8a3e", "#2f9e44", "#37b24d", "#40c057", "#51cf66", "#8ce99a", "#b2f2bb", "#ebfbee"] },
+      "grade-good": { "role": "secondary", "displayName": "Grade Good", "canonical": "tone('teal') = light-dark(color-mix(in srgb, var(--mantine-color-teal-9) 80%, black), var(--mantine-color-teal-3))", "tonalRamp": ["#087f5b", "#099268", "#0ca678", "#12b886", "#20c997", "#63e6be", "#96f2d7", "#e6fcf5"] },
+      "grade-fair": { "role": "secondary", "displayName": "Grade Fair", "canonical": "tone('yellow') = light-dark(color-mix(in srgb, var(--mantine-color-yellow-9) 65%, black), var(--mantine-color-yellow-3))", "tonalRamp": ["#e67700", "#f08c00", "#f59f00", "#fab005", "#fcc419", "#ffe066", "#ffec99", "#fff9db"] },
+      "grade-low": { "role": "secondary", "displayName": "Grade Low", "canonical": "tone('gray')" },
+      "alarm": { "role": "secondary", "displayName": "Alarm", "canonical": "tone('red') = light-dark(color-mix(in srgb, var(--mantine-color-red-9) 80%, black), var(--mantine-color-red-3))", "tonalRamp": ["#c92a2a", "#e03131", "#f03e3e", "#fa5252", "#ff6b6b", "#ffa8a8", "#ffc9c9", "#fff5f5"] }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page title", "purpose": "One per page: Models, Usage, Settings (Title order 2)." },
+      "section-title": { "displayName": "Section title", "purpose": "Settings cards, modal sections, preview blocks (Title order 4)." },
+      "body": { "displayName": "Body", "purpose": "Running text, inputs, table cells." },
+      "figure": { "displayName": "Figure", "purpose": "Numbers in table cells; 700 for a row's headline score." },
+      "label": { "displayName": "Label", "purpose": "Meta lines, attributions, card footers, badges." },
+      "model-id": { "displayName": "Model id", "purpose": "Anything a user copies: model ids, preset slugs, snippets." }
+    },
+    "shadows": [
+      { "name": "none", "value": "none", "purpose": "Cards and panels are flat and bordered; only Mantine's floating layers (menus, popovers, modals, notifications) cast shadows." }
+    ],
+    "motion": [
+      { "name": "mantine-default", "value": "Mantine component defaults", "purpose": "No custom motion; state changes use Mantine's built-in transitions." }
+    ],
+    "breakpoints": [
+      { "name": "xs", "value": "36em" },
+      { "name": "sm", "value": "48em" },
+      { "name": "md", "value": "62em" },
+      { "name": "lg", "value": "75em" },
+      { "name": "xl", "value": "88em" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Page actions such as Test runs and Refresh: bordered, body background, leading icon.",
+      "html": "<button class=\"ds-btn-default\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/></svg>Refresh</button>",
+      "css": ".ds-btn-default { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px; background: #fff; color: #000; border: 1px solid #ced4da; border-radius: 8px; font: 600 14px/1 Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; transition: background 120ms; } .ds-btn-default:hover { background: #f8f9fa; } .ds-btn-default:focus-visible { outline: 2px solid #3b5bdb; outline-offset: 2px; } .ds-btn-default:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Light Button",
+      "kind": "button",
+      "refersTo": "button-light",
+      "description": "The most used variant: indigo wash with darkened indigo text, or a semantic hue for status actions.",
+      "html": "<button class=\"ds-btn-light\">Preview</button>",
+      "css": ".ds-btn-light { height: 30px; padding: 0 14px; background: rgba(76, 110, 245, 0.1); color: color-mix(in srgb, #364fc7 80%, black); border: none; border-radius: 8px; font: 600 14px/1 Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; transition: background 120ms; } .ds-btn-light:hover { background: rgba(76, 110, 245, 0.16); } .ds-btn-light:focus-visible { outline: 2px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled 36px field with a leading icon, as in the Models filter row.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Search</span><span class=\"ds-input-wrap\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" placeholder=\"Name, id, provider, creator\"></span></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; width: 220px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; } .ds-field-label { font-size: 14px; font-weight: 500; color: #000; } .ds-input-wrap { position: relative; display: flex; align-items: center; color: #868e96; } .ds-input-wrap svg { position: absolute; left: 10px; } .ds-input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 1px solid #ced4da; border-radius: 8px; background: #fff; color: #000; font-size: 14px; } .ds-input::placeholder { color: #adb5bd; } .ds-input:focus-visible { outline: none; border-color: #3b5bdb; }"
+    },
+    {
+      "name": "Quick Filter Chips",
+      "kind": "chip",
+      "refersTo": "button-light",
+      "description": "Pill toggles under the filter row; checked adds a check and the indigo wash.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-on\" aria-pressed=\"true\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Best value</button><button class=\"ds-chip\" aria-pressed=\"false\">Free</button><button class=\"ds-chip\" aria-pressed=\"false\">Tool calling</button></div>",
+      "css": ".ds-chips { display: flex; gap: 10px; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 14px; border: none; border-radius: 32px; background: #f1f3f5; color: #000; font: 400 12px/1 Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; } .ds-chip:hover { background: #e9ecef; } .ds-chip-on { background: rgba(76, 110, 245, 0.1); color: color-mix(in srgb, #364fc7 80%, black); } .ds-chip:focus-visible { outline: 2px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link-active",
+      "description": "Left navbar links; the active one takes the indigo wash.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link ds-nav-active\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/><path d=\"M14 4h7\"/><path d=\"M14 9h7\"/><path d=\"M14 15h7\"/><path d=\"M14 20h7\"/></svg>Models</a><a class=\"ds-nav-link\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/></svg>Usage</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; width: 200px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; } .ds-nav-link { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 4px; color: #000; font-size: 14px; text-decoration: none; } .ds-nav-link:hover { background: #f8f9fa; } .ds-nav-active, .ds-nav-active:hover { background: rgba(76, 110, 245, 0.1); color: color-mix(in srgb, #364fc7 80%, black); } .ds-nav-link:focus-visible { outline: 2px solid #3b5bdb; outline-offset: -2px; }"
+    },
+    {
+      "name": "Grade Badges",
+      "kind": "chip",
+      "refersTo": "badge-grade",
+      "description": "Sentence-case light badges beside a model name, one hue per meaning.",
+      "html": "<span class=\"ds-badges\"><span class=\"ds-badge ds-badge-green\">Free</span><span class=\"ds-badge ds-badge-blue\">New</span><span class=\"ds-badge ds-badge-orange\">New discount</span><span class=\"ds-badge ds-badge-red\">Error</span></span>",
+      "css": ".ds-badges { display: inline-flex; gap: 6px; } .ds-badge { display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 32px; font: 700 9px/1 Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; } .ds-badge-green { background: rgba(64, 192, 87, 0.1); color: color-mix(in srgb, #2b8a3e 75%, black); } .ds-badge-blue { background: rgba(34, 139, 230, 0.1); color: color-mix(in srgb, #1864ab 80%, black); } .ds-badge-orange { background: rgba(253, 126, 20, 0.1); color: color-mix(in srgb, #d9480f 75%, black); } .ds-badge-red { background: rgba(250, 82, 82, 0.1); color: color-mix(in srgb, #c92a2a 80%, black); }"
+    },
+    {
+      "name": "Model Table Row",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "The signature board row: name with badge and meta line, provider dot, mono id, graded score and a value bar.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Model</th><th>Provider</th><th>Model ID</th><th>Score</th><th>Value</th></tr></thead><tbody><tr><td><div class=\"ds-name\">DeepSeek V4.1 Flash Free <span class=\"ds-badge-free\">Free</span></div><div class=\"ds-meta\">deepseek · 200k ctx · tools · reasoning</div></td><td><span class=\"ds-dot\"></span><span class=\"ds-prov\">OpenCode</span></td><td class=\"ds-mono\">deepseek-v4.1-flash-free</td><td class=\"ds-score\">78</td><td><div class=\"ds-value\">100</div><div class=\"ds-bar\"><span></span></div></td></tr><tr><td><div class=\"ds-name\">Qwen3.7 Flash</div><div class=\"ds-meta\">alibaba · 1M ctx · tools · reasoning</div></td><td><span class=\"ds-dot ds-dot-indigo\"></span><span class=\"ds-prov ds-prov-indigo\">OpenRouter</span></td><td class=\"ds-mono\">qwen/qwen3.7-flash</td><td class=\"ds-score ds-score-teal\">64</td><td><div class=\"ds-value\">94</div><div class=\"ds-bar\"><span style=\"width:94%\"></span></div></td></tr></tbody></table>",
+      "css": ".ds-table { border-collapse: collapse; border: 1px solid #ced4da; border-radius: 8px; font: 400 14px/1.45 Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #000; } .ds-table th { text-align: left; font-weight: 700; padding: 6px 10px; border-bottom: 1px solid #dee2e6; } .ds-table td { padding: 6px 10px; border-bottom: 1px solid #dee2e6; vertical-align: middle; } .ds-table tbody tr:hover { background: #f8f9fa; } .ds-name { font-weight: 500; } .ds-meta { font-size: 12px; color: #6b7280; } .ds-badge-free { display: inline-block; padding: 0 6px; border-radius: 32px; font-size: 9px; font-weight: 700; background: rgba(64, 192, 87, 0.1); color: color-mix(in srgb, #2b8a3e 75%, black); } .ds-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #12b886; margin-right: 6px; } .ds-dot-indigo { background: #4c6ef5; } .ds-prov { color: color-mix(in srgb, #087f5b 80%, black); } .ds-prov-indigo { color: color-mix(in srgb, #364fc7 80%, black); } .ds-mono { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; } .ds-score { font-weight: 700; color: color-mix(in srgb, #2b8a3e 75%, black); } .ds-score-teal { color: color-mix(in srgb, #087f5b 80%, black); } .ds-value { font-weight: 500; } .ds-bar { height: 3px; width: 60px; background: #e9ecef; border-radius: 32px; } .ds-bar span { display: block; height: 100%; width: 100%; background: #40c057; border-radius: 32px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Price Board",
+    "overview": "Vibonomics is read the way a trading-floor board is read: at a glance, many rows at once, numbers updating in place. The screen is a dense, flat field of figures on plain paper (or plain night), and the only things that stand out are the numbers that deserve to. A value of 100 in green with a filled bar, a free model's price in green, a failed refresh in red. Everything else stays neutral so those signals carry.\n\nThe system is stock Mantine 9 with three deliberate departures: a darker indigo primary (shade 8 in both schemes), contrast overrides so dimmed text, anchors and every `light` variant clear WCAG AA, and the `tone()` helper that turns any palette hue into readable text in either scheme. Density is high and intentional: 14px body, 12px meta text, 6px table row padding, sticky headers, monospace model ids ready to copy. Light and dark follow the OS, with a three-way toggle (system, light, dark).\n\nIt is a working tool, not a pitch. No hero sections, illustrations or splash panels inside the app, and none of the crypto-dashboard gloss (gradients, glow, neon on black) that the category drifts toward.",
+    "keyCharacteristics": [
+      "Flat, bordered surfaces; depth comes from 1px rules, not shadows.",
+      "One brand hue (indigo) for navigation, links, the primary action and the Vibonomics mark.",
+      "Every other colour is data: score grades, price bands, status, provider identity.",
+      "Small type, tight rows, tabular layouts; the table is the signature surface.",
+      "Every figure travels with its source: attribution lines, tooltips and \"updated n min ago\" footers."
+    ],
+    "rules": [
+      { "name": "The Colour Is Data Rule", "body": "Indigo is the interface's only voice. Every other hue encodes a value, a status or a provider. A hue that encodes nothing does not ship.", "section": "colors" },
+      { "name": "The tone() Rule", "body": "Coloured text always goes through `tone()` (or a `light` variant, whose text the theme already darkens). `c=\"green\"` resolves to the filled shade and fails AA on white; it is not used for text.", "section": "colors" },
+      { "name": "The Copyable Is Mono Rule", "body": "If a user will paste it somewhere (a model id, a preset slug, a snippet), it is set in monospace. Nothing else is.", "section": "typography" },
+      { "name": "The Ruled Board Rule", "body": "Depth is a border, never a lift. A new surface gets `withBorder`, not a shadow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do route every coloured text through `tone()` or a `light` variant so it clears WCAG AA in both schemes.",
+      "Do use the grade scale (green 80+, teal 60+, yellow 40+, gray below) for any new score figure.",
+      "Do give every new surface `withBorder` and keep it flat.",
+      "Do set copyable ids and snippets in monospace with a copy button beside them.",
+      "Do show missing data as a dimmed em dash and failed data as a red badge, with the reason one hover away.",
+      "Do keep controls visible but disabled for open-read visitors."
+    ],
+    "donts": [
+      "Don't use gradients, glows, neon accents or glossy dark-dashboard effects (the crypto/fintech look).",
+      "Don't add hero banners, splash sections or illustrations inside the app.",
+      "Don't introduce a second brand hue, or use a palette hue as decoration.",
+      "Don't use `c=\"<colour>\"` for text; it fails AA on white.",
+      "Don't add ad-hoc CSS files; Mantine props and small inline styles only.",
+      "Don't add shadows to cards or panels."
+    ]
+  }
+}
