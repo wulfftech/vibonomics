@@ -1,3 +1,3 @@
 """Vibonomics: self-hosted LLM model, price and performance analysis."""
 
-__version__ = "0.2.0"
+__version__ = "1.2.1"

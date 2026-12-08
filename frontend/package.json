@@ -1,6 +1,6 @@
 {
   "name": "vibonomics-frontend",
-  "version": "0.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "The Vibonomics web UI: model prices, scores and tests, served by the backend.",
