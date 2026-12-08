@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- web UI ---------------------------------------------------------------------------------
-FROM node:24-bookworm-slim AS frontend
+# Built on the build machine's own platform: the output is static files, and an emulated arm64 run of the tests
+# took 15 minutes and timed out 127 of them.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
