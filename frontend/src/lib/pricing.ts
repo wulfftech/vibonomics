@@ -162,29 +162,49 @@ export function profileFormula(profile: Profile): string {
 }
 
 /**
- * Shading for the blended price: cheapest is preferred. Under $1 uses accessible green shades
- * (varying by price), $1–5 an amber tone, and anything above $5 red. Free is the best case.
- * The light shades are `tone()`'s: palette shade 9 alone is 4.3:1 on white for green and orange.
+ * A green for prices under $1, `step` 0 (cheapest) to 2. The cheaper the price, the stronger the contrast in both
+ * schemes: darker on white, lighter on the dark board. The light shares stay at or under `tone()`'s 75% for green,
+ * which is what keeps them at AA on a selected row.
+ */
+function cheapGreen(step: 0 | 1 | 2): string {
+  const light = [62, 68, 75][step];
+  const dark = [2, 3, 4][step];
+  return `light-dark(color-mix(in srgb, var(--mantine-color-green-9) ${light}%, black), var(--mantine-color-green-${dark}))`;
+}
+
+/**
+ * Shading for the blended price: cheapest is preferred. Under $1 is green in three steps (free and under $0.10, under
+ * $0.50, under $1), $1–5 orange and $5 or more red. Each band is the same hue in both schemes; the text shades are
+ * `tone()`'s or darker, since palette shade 9 alone is 4.3:1 on white for green and orange. `PRICE_LEGEND` lists the
+ * bands for the legend under the table: keep the two in step.
  */
 export function blendedColor(blended: number | null, isFree = false): string | undefined {
   if (isFree || blended === 0) {
-    return `light-dark(${toneLight('green')}, var(--mantine-color-green-3))`;
+    return cheapGreen(0);
   }
   if (blended === null || !Number.isFinite(blended)) {
     return undefined;
   }
+  if (blended < 0.1) {
+    return cheapGreen(0);
+  }
+  if (blended < 0.5) {
+    return cheapGreen(1);
+  }
   if (blended < 1) {
-    if (blended < 0.1) {
-      return `light-dark(${toneLight('green')}, var(--mantine-color-green-2))`;
-    }
-    if (blended < 0.5) {
-      return `light-dark(${toneLight('green')}, var(--mantine-color-green-3))`;
-    }
-    return `light-dark(${toneLight('green')}, var(--mantine-color-green-4))`;
+    return cheapGreen(2);
   }
   if (blended < 5) {
-    // Yellow text on white can't reach AA, so the light theme uses the darker amber shade.
-    return `light-dark(${toneLight('orange')}, var(--mantine-color-yellow-4))`;
+    return `light-dark(${toneLight('orange')}, var(--mantine-color-orange-3))`;
   }
-  return `light-dark(${toneLight('red')}, var(--mantine-color-red-4))`;
+  return `light-dark(${toneLight('red')}, var(--mantine-color-red-3))`;
 }
+
+/** The blended price bands as `blendedColor` shades them, each with a price inside it, for the legend. */
+export const PRICE_LEGEND: { label: string; sample: number }[] = [
+  { label: 'under $0.10', sample: 0.05 },
+  { label: '$0.10–0.50', sample: 0.3 },
+  { label: '$0.50–1', sample: 0.7 },
+  { label: '$1–5', sample: 2 },
+  { label: '$5+', sample: 10 },
+];

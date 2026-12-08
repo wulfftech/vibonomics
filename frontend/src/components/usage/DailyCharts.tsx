@@ -14,7 +14,7 @@ import {
   linePath,
   longDay,
 } from '../../lib/usage';
-import { CREDIT_ONLY } from './creditOnly';
+import { CreditOnlyHeader } from './CreditOnlyHeader';
 
 const HEIGHT = 200;
 const MARGIN = { top: 10, right: 12, bottom: 26, left: 50 };
@@ -167,10 +167,11 @@ function Frame({ days, chart, active, onActive, label, children }: FrameProps) {
       role="group"
       aria-label={`${label}. Use the left and right arrow keys to read each day, or switch to the table.`}
       tabIndex={0}
+      className="mantine-focus-auto"
       onKeyDown={key}
       onFocus={() => active === null && onActive({ index: last, chart })}
       onBlur={() => onActive(null)}
-      style={{ position: 'relative', outline: 'none' }}
+      style={{ position: 'relative', borderRadius: 4 }}
     >
       <svg width={g.width} height={HEIGHT} role="img" aria-label={label} style={{ display: 'block' }}>
         {children(g, activeIndex)}
@@ -279,8 +280,8 @@ function DailyTable({ days }: { days: SpendDay[] }) {
             <Table.Th ta="right">Spend</Table.Th>
             <Table.Th ta="right">Tokens</Table.Th>
             <Table.Th ta="right">Requests</Table.Th>
-            <Table.Th ta="right" title={CREDIT_ONLY}>
-              Per 1M tokens
+            <Table.Th ta="right">
+              <CreditOnlyHeader />
             </Table.Th>
           </Table.Tr>
         </Table.Thead>
@@ -316,7 +317,9 @@ function ChartCard({
     <Card withBorder padding="md">
       <Group justify="space-between" align="flex-start" wrap="nowrap" mb="xs">
         <div style={{ minWidth: 0 }}>
-          <Title order={5}>{title}</Title>
+          <Title order={2} size="h5">
+            {title}
+          </Title>
           <Text size="xs" c="dimmed">
             {note}
           </Text>

@@ -1,48 +1,272 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-07T00:00:00Z",
+  "generatedAt": "2026-12-07T15:30:07Z",
   "title": "Design System: Vibonomics",
   "extensions": {
     "colorMeta": {
-      "indigo-signal": { "role": "primary", "displayName": "Indigo Signal", "canonical": "var(--mantine-color-indigo-8)", "tonalRamp": ["#364fc7", "#3b5bdb", "#4263eb", "#4c6ef5", "#5c7cfa", "#91a7ff", "#bac8ff", "#edf2ff"] },
-      "indigo-signal-night": { "role": "primary", "displayName": "Indigo Signal Night", "canonical": "var(--mantine-color-indigo-4)", "tonalRamp": ["#364fc7", "#3b5bdb", "#4263eb", "#4c6ef5", "#748ffc", "#91a7ff", "#bac8ff", "#edf2ff"] },
-      "indigo-wash": { "role": "primary", "displayName": "Indigo Wash", "canonical": "var(--mantine-color-indigo-light)" },
-      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "var(--mantine-color-body)" },
-      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "var(--mantine-color-text)" },
-      "board-night": { "role": "neutral", "displayName": "Board Night", "canonical": "var(--mantine-color-dark-7)", "tonalRamp": ["#141414", "#1f1f1f", "#242424", "#2e2e2e", "#3b3b3b", "#424242", "#828282", "#c9c9c9"] },
-      "panel-night": { "role": "neutral", "displayName": "Panel Night", "canonical": "var(--mantine-color-dark-6)" },
-      "ink-night": { "role": "neutral", "displayName": "Ink Night", "canonical": "var(--mantine-color-dark-0)" },
-      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "var(--mantine-color-gray-4)", "tonalRamp": ["#212529", "#343a40", "#495057", "#868e96", "#adb5bd", "#ced4da", "#e9ecef", "#f8f9fa"] },
-      "rule-night": { "role": "neutral", "displayName": "Rule Night", "canonical": "var(--mantine-color-dark-4)" },
-      "dimmed": { "role": "neutral", "displayName": "Dimmed", "canonical": "#6b7280 (theme.ts override of --mantine-color-dimmed)" },
-      "dimmed-night": { "role": "neutral", "displayName": "Dimmed Night", "canonical": "#a6a6a6 (theme.ts override of --mantine-color-dimmed)" },
-      "grade-high": { "role": "secondary", "displayName": "Grade High", "canonical": "tone('green') = light-dark(color-mix(in srgb, var(--mantine-color-green-9) 75%, black), var(--mantine-color-green-3))", "tonalRamp": ["#2b8a3e", "#2f9e44", "#37b24d", "#40c057", "#51cf66", "#8ce99a", "#b2f2bb", "#ebfbee"] },
-      "grade-good": { "role": "secondary", "displayName": "Grade Good", "canonical": "tone('teal') = light-dark(color-mix(in srgb, var(--mantine-color-teal-9) 80%, black), var(--mantine-color-teal-3))", "tonalRamp": ["#087f5b", "#099268", "#0ca678", "#12b886", "#20c997", "#63e6be", "#96f2d7", "#e6fcf5"] },
-      "grade-fair": { "role": "secondary", "displayName": "Grade Fair", "canonical": "tone('yellow') = light-dark(color-mix(in srgb, var(--mantine-color-yellow-9) 65%, black), var(--mantine-color-yellow-3))", "tonalRamp": ["#e67700", "#f08c00", "#f59f00", "#fab005", "#fcc419", "#ffe066", "#ffec99", "#fff9db"] },
-      "grade-low": { "role": "secondary", "displayName": "Grade Low", "canonical": "tone('gray')" },
-      "alarm": { "role": "secondary", "displayName": "Alarm", "canonical": "tone('red') = light-dark(color-mix(in srgb, var(--mantine-color-red-9) 80%, black), var(--mantine-color-red-3))", "tonalRamp": ["#c92a2a", "#e03131", "#f03e3e", "#fa5252", "#ff6b6b", "#ffa8a8", "#ffc9c9", "#fff5f5"] }
+      "indigo-signal": {
+        "role": "primary",
+        "displayName": "Indigo Signal",
+        "canonical": "var(--mantine-color-indigo-8)",
+        "tonalRamp": [
+          "#364fc7",
+          "#3b5bdb",
+          "#4263eb",
+          "#4c6ef5",
+          "#5c7cfa",
+          "#91a7ff",
+          "#bac8ff",
+          "#edf2ff"
+        ]
+      },
+      "indigo-signal-night": {
+        "role": "primary",
+        "displayName": "Indigo Signal Night",
+        "canonical": "var(--mantine-color-indigo-4)",
+        "tonalRamp": [
+          "#364fc7",
+          "#3b5bdb",
+          "#4263eb",
+          "#4c6ef5",
+          "#748ffc",
+          "#91a7ff",
+          "#bac8ff",
+          "#edf2ff"
+        ]
+      },
+      "indigo-wash": {
+        "role": "primary",
+        "displayName": "Indigo Wash",
+        "canonical": "var(--mantine-color-indigo-light)"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "var(--mantine-color-body)"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "var(--mantine-color-text)"
+      },
+      "board-night": {
+        "role": "neutral",
+        "displayName": "Board Night",
+        "canonical": "var(--mantine-color-dark-7)",
+        "tonalRamp": [
+          "#141414",
+          "#1f1f1f",
+          "#242424",
+          "#2e2e2e",
+          "#3b3b3b",
+          "#424242",
+          "#828282",
+          "#c9c9c9"
+        ]
+      },
+      "panel-night": {
+        "role": "neutral",
+        "displayName": "Panel Night",
+        "canonical": "var(--mantine-color-dark-6)"
+      },
+      "ink-night": {
+        "role": "neutral",
+        "displayName": "Ink Night",
+        "canonical": "var(--mantine-color-dark-0)"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "var(--mantine-color-gray-4)",
+        "tonalRamp": [
+          "#212529",
+          "#343a40",
+          "#495057",
+          "#868e96",
+          "#adb5bd",
+          "#ced4da",
+          "#e9ecef",
+          "#f8f9fa"
+        ]
+      },
+      "rule-night": {
+        "role": "neutral",
+        "displayName": "Rule Night",
+        "canonical": "var(--mantine-color-dark-4)"
+      },
+      "dimmed": {
+        "role": "neutral",
+        "displayName": "Dimmed",
+        "canonical": "#5c6370 (theme.ts override of --mantine-color-dimmed and --mantine-color-placeholder)"
+      },
+      "dimmed-night": {
+        "role": "neutral",
+        "displayName": "Dimmed Night",
+        "canonical": "#a6a6a6 (theme.ts override of --mantine-color-dimmed and --mantine-color-placeholder)"
+      },
+      "grade-high": {
+        "role": "secondary",
+        "displayName": "Grade High",
+        "canonical": "tone('green') = light-dark(color-mix(in srgb, var(--mantine-color-green-9) 75%, black), var(--mantine-color-green-3))",
+        "tonalRamp": [
+          "#2b8a3e",
+          "#2f9e44",
+          "#37b24d",
+          "#40c057",
+          "#51cf66",
+          "#8ce99a",
+          "#b2f2bb",
+          "#ebfbee"
+        ]
+      },
+      "grade-good": {
+        "role": "secondary",
+        "displayName": "Grade Good",
+        "canonical": "tone('teal') = light-dark(color-mix(in srgb, var(--mantine-color-teal-9) 80%, black), var(--mantine-color-teal-3))",
+        "tonalRamp": [
+          "#087f5b",
+          "#099268",
+          "#0ca678",
+          "#12b886",
+          "#20c997",
+          "#63e6be",
+          "#96f2d7",
+          "#e6fcf5"
+        ]
+      },
+      "grade-fair": {
+        "role": "secondary",
+        "displayName": "Grade Fair",
+        "canonical": "tone('yellow') = light-dark(color-mix(in srgb, var(--mantine-color-yellow-9) 65%, black), var(--mantine-color-yellow-3))",
+        "tonalRamp": [
+          "#e67700",
+          "#f08c00",
+          "#f59f00",
+          "#fab005",
+          "#fcc419",
+          "#ffe066",
+          "#ffec99",
+          "#fff9db"
+        ]
+      },
+      "grade-low": {
+        "role": "secondary",
+        "displayName": "Grade Low",
+        "canonical": "tone('gray')"
+      },
+      "alarm": {
+        "role": "secondary",
+        "displayName": "Alarm",
+        "canonical": "tone('red') = light-dark(color-mix(in srgb, var(--mantine-color-red-9) 80%, black), var(--mantine-color-red-3))",
+        "tonalRamp": [
+          "#c92a2a",
+          "#e03131",
+          "#f03e3e",
+          "#fa5252",
+          "#ff6b6b",
+          "#ffa8a8",
+          "#ffc9c9",
+          "#fff5f5"
+        ]
+      },
+      "price-mid": {
+        "role": "secondary",
+        "displayName": "Price Mid",
+        "canonical": "tone('orange') via blendedColor, $1-5 blended",
+        "tonalRamp": [
+          "#d9480f",
+          "#e8590c",
+          "#f76707",
+          "#fd7e14",
+          "#ff922b",
+          "#ffa94d",
+          "#ffc078",
+          "#fff4e6"
+        ]
+      },
+      "price-high": {
+        "role": "secondary",
+        "displayName": "Price High",
+        "canonical": "tone('red') via blendedColor, above $5 blended",
+        "tonalRamp": [
+          "#c92a2a",
+          "#e03131",
+          "#f03e3e",
+          "#fa5252",
+          "#ff6b6b",
+          "#ffa8a8",
+          "#ffc9c9",
+          "#fff5f5"
+        ]
+      }
     },
     "typographyMeta": {
-      "page-title": { "displayName": "Page title", "purpose": "One per page: Models, Usage, Settings (Title order 2)." },
-      "section-title": { "displayName": "Section title", "purpose": "Settings cards, modal sections, preview blocks (Title order 4)." },
-      "body": { "displayName": "Body", "purpose": "Running text, inputs, table cells." },
-      "figure": { "displayName": "Figure", "purpose": "Numbers in table cells; 700 for a row's headline score." },
-      "label": { "displayName": "Label", "purpose": "Meta lines, attributions, card footers, badges." },
-      "model-id": { "displayName": "Model id", "purpose": "Anything a user copies: model ids, preset slugs, snippets." }
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "One per page: Models, Usage, Settings (Title order 2)."
+      },
+      "section-title": {
+        "displayName": "Section title",
+        "purpose": "Settings cards, modal sections, preview blocks (Title order 4)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, inputs, table cells."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Numbers in table cells; 700 for a row's headline score."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta lines, attributions, card footers, badges."
+      },
+      "model-id": {
+        "displayName": "Model id",
+        "purpose": "Anything a user copies: model ids, preset slugs, snippets."
+      }
     },
     "shadows": [
-      { "name": "none", "value": "none", "purpose": "Cards and panels are flat and bordered; only Mantine's floating layers (menus, popovers, modals, notifications) cast shadows." }
+      {
+        "name": "none",
+        "value": "none",
+        "purpose": "Cards and panels are flat and bordered; only Mantine's floating layers (menus, popovers, modals, notifications) cast shadows."
+      }
     ],
     "motion": [
-      { "name": "mantine-default", "value": "Mantine component defaults", "purpose": "No custom motion; state changes use Mantine's built-in transitions." }
+      {
+        "name": "mantine-default",
+        "value": "Mantine component defaults",
+        "purpose": "No custom motion; state changes use Mantine's built-in transitions."
+      }
     ],
     "breakpoints": [
-      { "name": "xs", "value": "36em" },
-      { "name": "sm", "value": "48em" },
-      { "name": "md", "value": "62em" },
-      { "name": "lg", "value": "75em" },
-      { "name": "xl", "value": "88em" }
-    ]
+      {
+        "name": "xs",
+        "value": "36em"
+      },
+      {
+        "name": "sm",
+        "value": "48em"
+      },
+      {
+        "name": "md",
+        "value": "62em"
+      },
+      {
+        "name": "lg",
+        "value": "75em"
+      },
+      {
+        "name": "xl",
+        "value": "88em"
+      }
+    ],
+    "focus": {
+      "name": "--vibonomics-focus",
+      "value": "light: var(--mantine-color-indigo-8); dark: var(--mantine-color-indigo-4)",
+      "purpose": "Focus ring and focused input border everywhere, rows and charts included (theme.ts GLOBAL_CSS)."
+    }
   },
   "components": [
     {
@@ -113,17 +337,34 @@
       "Every figure travels with its source: attribution lines, tooltips and \"updated n min ago\" footers."
     ],
     "rules": [
-      { "name": "The Colour Is Data Rule", "body": "Indigo is the interface's only voice. Every other hue encodes a value, a status or a provider. A hue that encodes nothing does not ship.", "section": "colors" },
-      { "name": "The tone() Rule", "body": "Coloured text always goes through `tone()` (or a `light` variant, whose text the theme already darkens). `c=\"green\"` resolves to the filled shade and fails AA on white; it is not used for text.", "section": "colors" },
-      { "name": "The Copyable Is Mono Rule", "body": "If a user will paste it somewhere (a model id, a preset slug, a snippet), it is set in monospace. Nothing else is.", "section": "typography" },
-      { "name": "The Ruled Board Rule", "body": "Depth is a border, never a lift. A new surface gets `withBorder`, not a shadow.", "section": "elevation" }
+      {
+        "name": "The Colour Is Data Rule",
+        "body": "Indigo is the interface's only voice. Every other hue encodes a value, a status or a provider, and an encoding a reader has to learn gets a visible legend. A hue that encodes nothing does not ship.",
+        "section": "colors"
+      },
+      {
+        "name": "The tone() Rule",
+        "body": "Coloured text always goes through `tone()` (or a `light` variant, whose text the theme already darkens). `c=\"green\"` resolves to the filled shade and fails AA on white; it is not used for text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Copyable Is Mono Rule",
+        "body": "If a user will paste it somewhere (a model id, a preset slug, a snippet), it is set in monospace. Nothing else is.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ruled Board Rule",
+        "body": "Depth is a border, never a lift. A new surface gets `withBorder`, not a shadow.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "Do route every coloured text through `tone()` or a `light` variant so it clears WCAG AA in both schemes.",
       "Do use the grade scale (green 80+, teal 60+, yellow 40+, gray below) for any new score figure.",
       "Do give every new surface `withBorder` and keep it flat.",
       "Do set copyable ids and snippets in monospace with a copy button beside them.",
-      "Do show missing data as a dimmed em dash and failed data as a red badge, with the reason one hover away.",
+      "Do show missing data as a dimmed em dash and failed data as a red badge, with the reason one hover, focus or tap away (a focusable target, see Tooltips).",
+      "Do name what failed in an error state and offer Retry; a visitor has no server log to check.",
       "Do keep controls visible but disabled for open-read visitors."
     ],
     "donts": [
@@ -131,6 +372,7 @@
       "Don't add hero banners, splash sections or illustrations inside the app.",
       "Don't introduce a second brand hue, or use a palette hue as decoration.",
       "Don't use `c=\"<colour>\"` for text; it fails AA on white.",
+      "Don't put information in a tooltip on a target that cannot take focus.",
       "Don't add ad-hoc CSS files; Mantine props and small inline styles only.",
       "Don't add shadows to cards or panels."
     ]

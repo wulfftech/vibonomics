@@ -129,7 +129,7 @@ describe('OpenRouterSection live check when Save sends the update', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() =>
       expect(notifications.show).toHaveBeenCalledWith(
@@ -152,7 +152,7 @@ describe('OpenRouterSection live check when Save sends the update', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => expect(calls('api/presets/apply')).toHaveLength(1));
     expect(sentTo('api/presets/apply')).toEqual({ slug: SLUG, digest: 'abc123' });
@@ -175,7 +175,12 @@ describe('OpenRouterSection live check refusing the write', () => {
     expect(screen.queryByText(/will not be sent/)).toBeNull();
 
     await user.click(applyButton());
-    await waitFor(() => expect(notifications.show).toHaveBeenCalledWith({ message: REFUSED, color: 'red' }));
+    await waitFor(() =>
+      expect(notifications.show).toHaveBeenCalledWith({
+        message: `Not written: ${REFUSED} Check the new preview and apply again.`,
+        color: 'red',
+      }),
+    );
     await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(2));
     expect(sentTo('api/presets/plan')).toEqual({ slug: SLUG });
     expect(
@@ -190,9 +195,14 @@ describe('OpenRouterSection live check refusing the write', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
-    await waitFor(() => expect(notifications.show).toHaveBeenCalledWith({ message: REFUSED, color: 'red' }));
+    await waitFor(() =>
+      expect(notifications.show).toHaveBeenCalledWith({
+        message: `Not written: ${REFUSED} Check the new preview and apply again.`,
+        color: 'red',
+      }),
+    );
     expect(calls('api/presets/apply')).toHaveLength(1);
     await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(2));
     expect(

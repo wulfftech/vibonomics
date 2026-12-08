@@ -111,7 +111,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MantineProvider>
+      <MantineProvider env="test">
         <MemoryRouter>
           <UsagePage />
         </MemoryRouter>
@@ -178,9 +178,36 @@ describe('UsagePage', () => {
     const tile = (name: string) => within(screen.getByRole('group', { name }));
     expect(tile('Cost per 1M tokens').getByText('Credit-billed traffic only')).toBeInTheDocument();
     expect(tile('Requests').getByText('$0.10 each, credit-billed traffic only')).toBeInTheDocument();
-    for (const header of screen.getAllByRole('columnheader', { name: 'Per 1M tokens' })) {
-      expect(header).toHaveAttribute('title', expect.stringContaining('credit-billed traffic only'));
-    }
+    const header = screen.getAllByRole('columnheader', { name: 'Per 1M tokens' })[0];
+    // The reason sits in a tooltip a keyboard can reach, not in a title attribute only a mouse can.
+    const target = within(header).getByText('Per 1M tokens');
+    expect(target).toHaveAttribute('tabindex', '0');
+    // The app's theme also opens it on focus; the bare provider here only on hover.
+    await userEvent.setup().hover(target);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('credit-billed traffic only');
+  });
+
+  it('has one page heading, with each section a level below it', async () => {
+    serve(spend());
+    renderPage();
+    await screen.findByRole('table', { name: 'By model' });
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Usage']);
+    const sections = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(sections).toEqual(
+      expect.arrayContaining(['Spend per day', 'Cost per 1M tokens', 'By model', 'By API key', 'By provider']),
+    );
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 5 })).toBeNull();
+  });
+
+  it('shows a ring when a chart takes keyboard focus', async () => {
+    serve(spend());
+    renderPage();
+    const chart = (await screen.findByRole('img', { name: 'Spend per day, in dollars' })).parentElement;
+    expect(chart).toHaveAttribute('tabindex', '0');
+    expect(chart).toHaveClass('mantine-focus-auto');
+    expect(chart?.style.outline).toBe('');
   });
 
   it('notes that providers sharing a management key are counted once, while All accounts is chosen', async () => {
@@ -259,8 +286,55 @@ describe('UsagePage', () => {
     );
     renderPage();
     expect(await screen.findByText('Spend history needs a management key')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/providers');
+    expect(screen.getByRole('heading', { level: 2, name: 'Spend history needs a management key' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add a management key' })).toHaveAttribute(
+      'href',
+      '/settings/providers?edit=openrouter',
+    );
     expect(screen.queryByRole('table', { name: 'By model' })).toBeNull();
+  });
+
+  it('does not offer a visitor a key form they cannot use', async () => {
+    canChange = false;
+    serve(
+      spend({
+        accounts: [
+          {
+            id: 1,
+            name: 'OpenRouter',
+            has_management_key: false,
+            last_synced: null,
+            first_date: null,
+            last_date: null,
+          },
+        ],
+        daily: [],
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText(/Whoever runs this instance can add one/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add a management key' })).toBeNull();
+  });
+
+  it('names what failed and offers a retry', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ detail: 'Database is locked' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('Could not load spend history')).toBeInTheDocument();
+    expect(screen.getByText('Database is locked')).toBeInTheDocument();
+    const before = usageUrls().length;
+    serve(spend());
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('table', { name: 'By model' })).toBeInTheDocument();
+    expect(usageUrls().length).toBeGreaterThan(before);
   });
 
   it('offers to fetch the history when there is none yet, to someone who can change things', async () => {

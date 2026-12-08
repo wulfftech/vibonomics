@@ -1,8 +1,9 @@
-import { Group, Progress, Stack, Text, Tooltip } from '@mantine/core';
+import { Group, Progress, Stack, Text } from '@mantine/core';
 import { money, percent } from '../../lib/format';
 import { resetLabel, type ClaudeUsage } from '../../lib/claudeUsage';
 import { tone } from '../../lib/tone';
 import { UsageWindows } from '../UsageWindows';
+import { Tip } from './Tip';
 
 /** The subscription half of the Claude card: plan windows, usage credits and the live session figures. */
 export function SubscriptionDetails({ usage }: { usage: ClaudeUsage }) {
@@ -55,11 +56,11 @@ export function SubscriptionDetails({ usage }: { usage: ClaudeUsage }) {
         </Text>
       )}
       {usage.error && (
-        <Tooltip label={usage.error} multiline maw={340} withArrow>
+        <Tip label={usage.error} maw={340} style={{ display: 'flex', minWidth: 0 }}>
           <Text size="xs" style={{ color: tone('yellow') }} lineClamp={2}>
             Login token problem: {usage.error}
           </Text>
-        </Tooltip>
+        </Tip>
       )}
     </Stack>
   );

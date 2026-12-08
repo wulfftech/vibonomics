@@ -8,6 +8,7 @@ import { money, relativeTime } from '../../lib/format';
 import { tone } from '../../lib/tone';
 import { balanceWindows } from '../../lib/usageWindows';
 import { ChangeOnly } from '../ChangeOnly';
+import { Tip } from './Tip';
 import { UsageWindows } from '../UsageWindows';
 
 function keyLine(balance: BalanceOut): string | null {
@@ -90,9 +91,11 @@ export function BalanceBody({ provider }: { provider: ProviderOut }) {
             </Text>
           )}
           {balance.message && (
-            <Text size="xs" style={{ color: tone('yellow') }} lineClamp={1} title={balance.message}>
-              {balance.message}
-            </Text>
+            <Tip label={balance.message} maw={320} style={{ display: 'flex', minWidth: 0 }}>
+              <Text size="xs" style={{ color: tone('yellow') }} lineClamp={1}>
+                {balance.message}
+              </Text>
+            </Tip>
           )}
         </Stack>
       );
@@ -129,11 +132,11 @@ export function BalanceBody({ provider }: { provider: ProviderOut }) {
       );
     case 'error':
       return (
-        <Tooltip label={balance.message ?? 'The balance request failed'} multiline maw={320}>
+        <Tip label={balance.message ?? 'The balance request failed'} maw={320} style={{ alignSelf: 'flex-start' }}>
           <Badge color="red" variant="light" size="sm">
             Error
           </Badge>
-        </Tooltip>
+        </Tip>
       );
     default:
       return (
@@ -194,7 +197,7 @@ export function BalanceFooter({ providers, label = 'updated' }: { providers: Pro
       <Text size="xs" c="dimmed" truncate="end">
         {stamp ? `${label} ${relativeTime(stamp)}` : 'never refreshed'}
       </Text>
-      <ChangeOnly reason="Log in to refresh">
+      <ChangeOnly reason="Log in to refresh" noted>
         {(blocked) => (
           <Tooltip label={`Refresh ${names}`} withArrow>
             <ActionIcon

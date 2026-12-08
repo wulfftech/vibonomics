@@ -106,4 +106,25 @@ describe('ModelsPage', () => {
     // Alpha, plus Kimi K3 on Console (with Go folded into it) and on OpenRouter: 3 of 5 rows.
     expect(screen.getByText(/Showing 3 of 5 models/)).toBeTruthy();
   });
+
+  it('says the order the rows are in: best value first for the usage profile, by default', () => {
+    render(
+      <MantineProvider>
+        <ModelsPage />
+      </MantineProvider>,
+    );
+    expect(screen.getByText('Showing 3 of 5 models, best value first for Agentic')).toBeInTheDocument();
+  });
+
+  it('draws a legend for the score grades and the price bands', () => {
+    render(
+      <MantineProvider>
+        <ModelsPage />
+      </MantineProvider>,
+    );
+    expect(screen.getByText('Scores and value bars:')).toBeInTheDocument();
+    for (const label of ['80+', '60–79', '40–59', 'under 40', 'under $0.10', '$1–5', '$5+']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+  });
 });

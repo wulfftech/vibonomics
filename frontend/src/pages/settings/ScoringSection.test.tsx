@@ -81,7 +81,7 @@ describe('ScoringSection: preferring your own test scores', () => {
     const toggle = await screen.findByRole('switch', { name: SWITCH });
     expect(toggle).not.toBeChecked();
     expect(screen.getByLabelText(FEWEST)).toHaveValue('5');
-    expect(screen.getByText(/its coding and agentic score IS its own test score/)).toBeInTheDocument();
+    expect(screen.getByText(/its coding and agentic score is its own test score alone/)).toBeInTheDocument();
     expect(screen.getByText(/Intelligence stays as computed/)).toBeInTheDocument();
   });
 
@@ -160,6 +160,8 @@ describe('ScoringSection: preferring your own test scores', () => {
     renderSection();
     const weight = await screen.findByLabelText('Vibonomics tests');
     expect(weight).toBeInTheDocument();
-    expect(screen.getByText(/no effect on a model whose own score is preferred/i)).toBeInTheDocument();
+    // the detail sits in a tooltip that a keyboard reaches as well as a pointer
+    await userEvent.setup().hover(screen.getByLabelText('More about Vibonomics tests'));
+    expect(await screen.findByText(/no effect on a model whose own score is preferred/i)).toBeInTheDocument();
   });
 });

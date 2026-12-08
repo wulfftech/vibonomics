@@ -85,7 +85,7 @@ export function ReviewUnmatchedModal({
             message: canonicalId ? `Mapped ${row.source_model} to ${canonicalId}` : `Ignoring ${row.source_model}`,
             color: 'green',
           }),
-        onError: (error) => notifications.show({ message: error.message, color: 'red' }),
+        onError: (error) => notifications.show({ message: `Not saved: ${error.message} Try again.`, color: 'red' }),
       },
     );
 
@@ -112,7 +112,12 @@ export function ReviewUnmatchedModal({
           />
         </Group>
         {rows.isPending && <LoadingState />}
-        {rows.isError && <ErrorState message={rows.error.message} />}
+        {rows.isError && (
+          <ErrorState
+            subject="the unmatched models"
+            message={`${rows.error.message} Close this and open it again to retry.`}
+          />
+        )}
         {rows.data && visible.length === 0 && <EmptyState message="Nothing to review." />}
         {visible.length > 0 && (
           <Card withBorder padding="md">

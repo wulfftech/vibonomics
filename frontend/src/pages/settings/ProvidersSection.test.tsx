@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderOut, ProviderTypeOut } from '../../api/types';
 import { ProvidersSection } from './ProvidersSection';
@@ -96,12 +97,14 @@ function serve({ providers = [PROVIDER], override }: Served = {}) {
   vi.stubGlobal('fetch', fetchMock);
 }
 
-function renderSection() {
+function renderSection(path = '/settings/providers') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MantineProvider>
-        <ProvidersSection />
+        <MemoryRouter initialEntries={[path]}>
+          <ProvidersSection />
+        </MemoryRouter>
       </MantineProvider>
     </QueryClientProvider>,
   );
@@ -204,14 +207,14 @@ describe('ProvidersSection: the rows', () => {
     await user.click(deleteFirst);
     const failed = within(await screen.findByRole('dialog', { name: 'Delete provider' }));
     await user.click(failed.getByRole('button', { name: 'Delete' }));
-    expect(await failed.findByText('Kimi could not be deleted.')).toBeInTheDocument();
+    expect(await failed.findByText(/Kimi could not be deleted\./)).toBeInTheDocument();
     await user.click(failed.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await user.click(deleteSecond);
     const next = within(await screen.findByRole('dialog', { name: 'Delete provider' }));
     expect(next.getByText(/Delete Kimi backup\?/)).toBeInTheDocument();
-    expect(next.queryByText('Kimi could not be deleted.')).toBeNull();
+    expect(next.queryByText(/Kimi could not be deleted\./)).toBeNull();
   });
 
   it('warns that deleting an OpenRouter provider also deletes its stored spend history', async () => {
@@ -271,5 +274,87 @@ describe('ProvidersSection: saving a provider', () => {
     await new Promise((resolve) => setTimeout(resolve, 50)); // let the answer be read
     expect(notifications.show).toHaveBeenCalledWith({ message: 'Saved. Refreshing…', color: 'green' });
     expect(notifications.show).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProvidersSection: enabling, the rows and the deep link', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.mocked(notifications.show).mockClear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('switches a provider on or off from its row at once, and says so', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('switch', { name: 'Enable Kimi' }));
+    await waitFor(() => expect(notifications.show).toHaveBeenCalledWith({ message: 'Kimi disabled.', color: 'green' }));
+    const put = fetchMock.mock.calls.find(
+      ([url, init]) => url === 'api/providers/7' && (init as RequestInit | undefined)?.method === 'PUT',
+    );
+    expect(JSON.parse((put?.[1] as RequestInit).body as string)).toEqual({ enabled: false });
+  });
+
+  it('says why when switching a provider fails', async () => {
+    serve({
+      override: (url, init) =>
+        url === 'api/providers/7' && init?.method === 'PUT' ? json({ detail: 'Database is locked.' }, 500) : undefined,
+    });
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('switch', { name: 'Enable Kimi' }));
+    await waitFor(() =>
+      expect(notifications.show).toHaveBeenCalledWith({
+        message: 'Could not disable Kimi: Database is locked.',
+        color: 'red',
+      }),
+    );
+  });
+
+  it('has no second Enabled switch in the Edit form, and does not send one', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit Kimi' }));
+    expect(form.queryByRole('switch', { name: 'Enabled' })).toBeNull();
+    expect(form.getByText('Keys are encrypted at rest and never shown again.')).toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === 'api/providers/7' && (init as RequestInit | undefined)?.method === 'PUT',
+        ),
+      ).toBe(true),
+    );
+    const put = fetchMock.mock.calls.find(
+      ([url, init]) => url === 'api/providers/7' && (init as RequestInit | undefined)?.method === 'PUT',
+    );
+    expect(JSON.parse((put?.[1] as RequestInit).body as string)).not.toHaveProperty('enabled');
+  });
+
+  it('leaves out the type under a name that already says it', async () => {
+    serve({ providers: [{ ...PROVIDER, name: 'Moonshot AI (Kimi)', base_url: null }, SECOND] });
+    renderSection();
+    const rows = await screen.findAllByRole('row');
+    expect(within(rows[1]).getAllByText(/Moonshot AI \(Kimi\)/)).toHaveLength(1);
+    expect(within(rows[2]).getByText('Moonshot AI (Kimi) · https://gateway.example/v1')).toBeInTheDocument();
+  });
+
+  it('opens the Edit form of the provider an address names, by type or by id', async () => {
+    serve({ providers: [PROVIDER, SECOND] });
+    const { unmount } = renderSection('/settings/providers?edit=moonshot');
+    expect(await screen.findByRole('dialog', { name: 'Edit Kimi' })).toBeInTheDocument();
+    unmount();
+
+    renderSection('/settings/providers?edit=8');
+    expect(await screen.findByRole('dialog', { name: 'Edit Kimi backup' })).toBeInTheDocument();
+  });
+
+  it('opens the Add form when the address names a type with no provider yet', async () => {
+    serve({ providers: [] });
+    renderSection('/settings/providers?edit=moonshot');
+    expect(await screen.findByRole('dialog', { name: 'Add Moonshot AI (Kimi)' })).toBeInTheDocument();
   });
 });

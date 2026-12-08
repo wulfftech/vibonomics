@@ -91,8 +91,8 @@ class OpenRouterAdapter(ProviderAdapter):
         balance="management",
         balance_note="Key spend/limit works with a normal key; account credits need a management key.",
         mgmt_key_label="Management key",
-        mgmt_key_help="Optional. Needed for account-wide credits and spend history, and, with read-write access, to "
-        "write presets: OpenRouter turns an ordinary API key away from that.",
+        mgmt_key_help="Optional. Needed for account credits, spend history and writing presets; OpenRouter refuses an "
+        "ordinary API key for those. Writing presets needs read-write access.",
         default_enabled=True,
         aider_prefix="openrouter",
     )

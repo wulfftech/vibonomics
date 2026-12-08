@@ -56,7 +56,7 @@ fallback so a spent daily free-model cap doesn't take the preset down.
 
 Off by default. Writing needs an OpenRouter **management key**: since 2026-11-07 the preset API refuses an
 ordinary key, and says so in a 401 that calls it an invalid management key, because of course it does.
-Turn it on under **Settings → Providers → OpenRouter**.
+Add the key under **Settings → Providers → OpenRouter**, then set up presets on the **Presets** page.
 
 The full behaviour, including adoption, the live check and the management key, is in
 [docs/openrouter-presets.md](docs/openrouter-presets.md).

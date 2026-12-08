@@ -92,7 +92,9 @@ beforeEach(() => {
         ? server
         : path === '/api/auth/status'
           ? { enabled: false, authenticated: false, open_read: false }
-          : { version: '0.0.0', url_base: '' },
+          : path === '/api/providers'
+            ? []
+            : { version: '0.0.0', url_base: '' },
     ),
   );
   mocks.put.mockImplementation((_path, { body }) => {
@@ -103,47 +105,42 @@ beforeEach(() => {
 });
 
 describe('the Refresh section', () => {
-  it('saves its own flag over the latest general settings, not over a stale copy of them', async () => {
+  it('leaves the general settings alone, which belong to the General section', async () => {
     const user = userEvent.setup();
     mount(<RefreshSection />);
-    await user.click(await screen.findByRole('switch', { name: /Hide inactive models/ }));
+    const field = await screen.findByLabelText('Balances');
+    await user.clear(field);
+    await user.type(field, '45');
 
-    await savedElsewhere(settingsOut({ instance_name: 'Renamed in another tab', hide_inactive_models: true }));
+    await savedElsewhere(settingsOut({ instance_name: 'Renamed in another tab', hide_inactive_models: false }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
     expect(sentSettings().general).toEqual({ instance_name: 'Renamed in another tab', hide_inactive_models: false });
   });
-
-  it('does not count a rename elsewhere as an edit made here', async () => {
-    const user = userEvent.setup();
-    mount(<RefreshSection />);
-    const hide = await screen.findByRole('switch', { name: /Hide inactive models/ });
-    await user.click(hide);
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-
-    await savedElsewhere(settingsOut({ instance_name: 'Renamed in another tab', hide_inactive_models: true }));
-    await user.click(hide);
-
-    expect(hide).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
-  });
 });
 
 describe('the General section', () => {
-  it('saves the name without undoing the hide-inactive flag that another tab changed', async () => {
+  it('saves the name and the Display settings together, and counts them', async () => {
     const user = userEvent.setup();
     mount(<GeneralSection />);
     const name = await screen.findByLabelText('Instance name');
     await user.clear(name);
     await user.type(name, 'Homelab');
+    await user.click(screen.getByRole('switch', { name: /Hide inactive models/ }));
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
 
-    await savedElsewhere(settingsOut({ instance_name: 'Vibonomics', hide_inactive_models: false }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-
     await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
     expect(sentSettings().general).toEqual({ instance_name: 'Homelab', hide_inactive_models: false });
+  });
+
+  it('says plainly what having no password means', async () => {
+    mount(<GeneralSection />);
+    expect(
+      await screen.findByText('Anyone who can reach this instance can change settings and use your keys.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Off')).toBeInTheDocument();
   });
 
   it('keeps Discard when the name is blank, but will not save it', async () => {

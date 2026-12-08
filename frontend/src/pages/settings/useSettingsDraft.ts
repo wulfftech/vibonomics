@@ -13,6 +13,29 @@ function owned(section: object, fields: ReadonlyArray<PropertyKey>): Record<stri
   return Object.fromEntries(Object.entries(section).filter(([name]) => fields.includes(name)));
 }
 
+function isPlain(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * How many settings differ between two copies: each changed leaf counts once. A list of the same length is compared
+ * item by item (one preset edited is one change, not the whole list); a list that grew or shrank counts once.
+ */
+export function countChanges(a: unknown, b: unknown): number {
+  if (isPlain(a) && isPlain(b)) {
+    const names = new Set([...Object.keys(a), ...Object.keys(b)]);
+    let total = 0;
+    for (const name of names) {
+      total += countChanges(a[name], b[name]);
+    }
+    return total;
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.some((x) => isPlain(x))) {
+    return a.reduce<number>((total, x, i) => total + countChanges(x, b[i]), 0);
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? 0 : 1;
+}
+
 /**
  * A local draft of the settings document for one Settings section. Saving PUTs the latest server
  * copy with only `keys` replaced from the draft, so sections never overwrite each other. `fields` narrows that to
@@ -39,10 +62,11 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
     return only === undefined ? settings[key] : owned(settings[key], only);
   };
 
-  const dirty =
-    draft !== null &&
-    server !== null &&
-    keys.some((key) => JSON.stringify(editable(key, draft)) !== JSON.stringify(editable(key, server)));
+  const changes =
+    draft === null || server === null
+      ? 0
+      : keys.reduce((total, key) => total + countChanges(editable(key, draft), editable(key, server)), 0);
+  const dirty = changes > 0;
 
   const submit = (options: { benchmarkKeys?: Record<string, string | null>; onSaved?: () => void } = {}) => {
     if (query.data === undefined || value === null) {
@@ -73,6 +97,8 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
     value,
     update,
     dirty,
+    /** How many settings the draft changes, for the Save bar. */
+    changes,
     submit,
     saving: save.isPending,
     reset: () => setDraft(null),

@@ -27,7 +27,10 @@ const DAY_MS = 86_400_000;
  * balance refresh: one taken before today's reset is no longer a count of anything, so it is shown as reset rather
  * than as a use that has already been forgiven.
  */
-export function freeModelWindow(balance: BalanceOut | null | undefined, now: number = Date.now()): UsageWindowView | null {
+export function freeModelWindow(
+  balance: BalanceOut | null | undefined,
+  now: number = Date.now(),
+): UsageWindowView | null {
   const key = balance?.details?.key;
   const quota = isRecord(key) ? key.free_model_daily_requests : undefined;
   if (!isRecord(quota) || !finite(quota.used) || !finite(quota.limit) || quota.limit <= 0 || quota.used < 0) {

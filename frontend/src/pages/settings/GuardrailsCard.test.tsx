@@ -47,7 +47,7 @@ describe('GuardrailsCard what it shows', () => {
     expect(screen.getByText(/Vibonomics blocks an update that would cause that/)).toBeInTheDocument();
     expect(screen.getByText(/The previous prompt is backed up each time it is replaced/)).toBeInTheDocument();
     // nothing is unsaved yet
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });
 
   it('says what each guardrail is on OpenRouter now, from the last sync', async () => {
@@ -128,9 +128,9 @@ describe('GuardrailsCard temperature in its three states', () => {
     const user = userEvent.setup();
     await show();
     await choose(user, 'Temperature', 'Set');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
     await choose(user, 'Temperature', 'Leave');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(modeOf('Top p')).toBe('set');
     expect(screen.getByRole('textbox', { name: 'Top p' })).toHaveValue('0.9');
     // another key is changed, so this one is sent as it was: left alone
@@ -218,7 +218,7 @@ describe('GuardrailsCard max_tokens in its three states', () => {
     expect(input).toHaveValue('3,000,000');
     expect(input).toBeInvalid();
     expect(screen.getByText('Enter a whole number from 1 to 2,000,000')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });
 });
 
@@ -234,18 +234,18 @@ describe('GuardrailsCard an unfinished Set', () => {
     expect(input).toBeInvalid();
     expect(screen.getByText('Enter a number from 0.01 to 1')).toBeInTheDocument();
     expect(screen.getByText(/Some settings below need a value/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
     expect(screen.getByText(/Save is off until the guardrails of vibonomics-best-value/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
 
     await user.type(input, '5');
     expect(screen.getByText('Enter a number from 0.01 to 1')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     await user.clear(input);
     await user.type(input, '0.5');
     expect(screen.queryByText('Enter a number from 0.01 to 1')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
     expect(calls('api/settings', 'PUT')).toHaveLength(0);
     expect(calls('api/presets/plan')).toHaveLength(0);
@@ -257,18 +257,18 @@ describe('GuardrailsCard an unfinished Set', () => {
     await show();
     await choose(user, 'Temperature', 'Set');
     await user.clear(screen.getByRole('textbox', { name: 'Temperature' }));
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     await choose(user, 'Temperature', 'Remove');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
 
     await choose(user, 'Temperature', 'Set');
     await user.clear(screen.getByRole('textbox', { name: 'Temperature' }));
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(modeOf('Temperature')).toBe('leave');
     expect(screen.getByRole('textbox', { name: 'Temperature' })).toHaveValue('');
     expect(screen.queryByText(/Enter a number from 0 to 2/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });
 
   it('holds back Save from another preset too, and says which preset it is', async () => {
@@ -283,7 +283,7 @@ describe('GuardrailsCard an unfinished Set', () => {
     await user.click(screen.getByRole('button', { name: new RegExp(SLUG) }));
     expect(await screen.findByRole('heading', { name: SLUG })).toBeInTheDocument();
     expect(modeOf('Temperature')).toBe('leave');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(screen.getByText(/Save is off until the guardrails of vibonomics-second/)).toBeInTheDocument();
   });
 
@@ -329,7 +329,7 @@ describe('GuardrailsCard with the rest of the editor', () => {
     await show();
     await choose(user, 'Max tokens', 'Set');
     await user.type(screen.getByRole('textbox', { name: 'Max tokens' }), '2000');
-    expect(screen.getByText('Saving also sends the update to OpenRouter.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save and write to OpenRouter' })).toBeEnabled();
     await save(user);
     await waitFor(() => expect(calls('api/presets/apply')).toHaveLength(1));
     expect(saved()).toEqual({ ...NO_GUARDRAILS, max_tokens: 2000 });
@@ -349,7 +349,7 @@ describe('GuardrailsCard with the rest of the editor', () => {
     expect(closing()).toBe(false);
     await choose(user, 'Temperature', 'Set');
     await user.clear(screen.getByRole('textbox', { name: 'Temperature' }));
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(closing()).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(closing()).toBe(false);

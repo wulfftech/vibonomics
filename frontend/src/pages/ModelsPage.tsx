@@ -1,19 +1,22 @@
 import { Button, Group, Menu, Stack, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { ChevronDown, FlaskConical, History, RefreshCw } from 'lucide-react';
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { ChevronDown, FlaskConical, History, RefreshCw, X } from 'lucide-react';
+import { useCallback, useDeferredValue, useId, useMemo, useState } from 'react';
 import { useEventStream } from '../api/eventStream';
 import { useModels } from '../api/models';
 import { useProviders } from '../api/providers';
 import { useSettings } from '../api/settings';
 import { useTriggerRefresh } from '../api/system';
 import type { RefreshKind } from '../api/types';
-import { ChangeOnly } from '../components/ChangeOnly';
+import { ChangeOnly, ReadOnlyNote } from '../components/ChangeOnly';
 import { ErrorState, LoadingState } from '../components/DataState';
 import { ModelDetailsModal } from '../components/ModelDetailsModal';
 import { BalancesStrip } from '../components/models/BalancesStrip';
+import { ColumnMenu } from '../components/models/ColumnMenu';
+import { COLUMNS_KEY, DEFAULT_VISIBLE, sanitizeColumns, type ColumnId } from '../components/models/columns';
 import { ModelFiltersBar } from '../components/models/ModelFiltersBar';
 import { ModelTable } from '../components/models/ModelTable';
+import { TableLegend } from '../components/models/TableLegend';
 import { RunTestsModal } from '../components/RunTestsModal';
 import { SnippetModal } from '../components/SnippetModal';
 import { TestRunsModal } from '../components/TestRunsModal';
@@ -21,12 +24,14 @@ import {
   applicableFilters,
   buildDisplayRows,
   DEFAULT_FILTERS,
-  defaultDir,
-  effectiveSort,
+  describeSort,
   enrichModels,
+  foldOpenCodeOffers,
   hasOpenCodeKey,
   MODEL_FILTERS_KEY,
+  nextSort,
   sanitizeFilters,
+  migrateStoredFilters,
   sortModels,
   visibleModels,
   type ModelFilters,
@@ -45,7 +50,7 @@ function RefreshMenu() {
   const refresh = useTriggerRefresh();
   const { markRequested } = useEventStream();
   return (
-    <ChangeOnly reason="Log in to refresh">
+    <ChangeOnly reason="Log in to refresh" noted>
       {(blocked) => (
         <Menu position="bottom-end" withinPortal disabled={blocked}>
           <Menu.Target>
@@ -80,12 +85,37 @@ function RefreshMenu() {
   );
 }
 
+/** "2 selected · Test · Clear": only there while something is selected. */
+function SelectionBar({ count, onTest, onClear }: { count: number; onTest: () => void; onClear: () => void }) {
+  return (
+    <Group gap="xs" wrap="nowrap" role="group" aria-label="Selected models">
+      <Text size="sm" fw={500}>
+        {count} selected
+      </Text>
+      <ChangeOnly reason="Log in to run tests">
+        {(blocked) => (
+          <Button size="xs" leftSection={<FlaskConical size={14} />} disabled={blocked} onClick={onTest}>
+            Test
+          </Button>
+        )}
+      </ChangeOnly>
+      <Button size="xs" variant="subtle" color="gray" leftSection={<X size={14} />} onClick={onClear}>
+        Clear
+      </Button>
+    </Group>
+  );
+}
+
 export function ModelsPage() {
   const models = useModels();
   const providers = useProviders();
   const settings = useSettings();
+  const countId = useId();
 
+  // Runs before the filters are read below, on the first render only.
+  useState(migrateStoredFilters);
   const [filters, setFilters] = usePersistentState<ModelFilters>(MODEL_FILTERS_KEY, DEFAULT_FILTERS, sanitizeFilters);
+  const [columns, setColumns] = usePersistentState<ColumnId[]>(COLUMNS_KEY, DEFAULT_VISIBLE, sanitizeColumns);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -108,10 +138,12 @@ export function ModelsPage() {
     () => (data && profile ? enrichModels(data.models, profile, { freeModelCost }) : []),
     [data, profile, freeModelCost],
   );
+  // The column widths come from every model, not the filtered ones, so they hold still while the filters change.
+  const measureModels = useMemo(() => foldOpenCodeOffers(enriched), [enriched]);
 
   const search = useDeferredValue(filters.search);
   const opencodeKey = hasOpenCodeKey(providers.data);
-  const { chips, nonBatchOnly, providers: providerFilter, minContext, groupBy } = filters;
+  const { chips, nonBatchOnly, providers: providerFilter, minContext, groupBy, sort } = filters;
   const { hideRestricted } = applicableFilters(filters, opencodeKey);
   // Filtered, with the Go copy of a model folded into its Console row while both providers are in view, and
   // ranked among the rows left: the count below and the value index must not include rows the table hides.
@@ -127,11 +159,6 @@ export function ModelsPage() {
         minContext,
       }),
     [enriched, search, chips, nonBatchOnly, hideRestricted, providerFilter, minContext],
-  );
-  const bestValue = chips.includes('best');
-  const sort = useMemo(
-    () => effectiveSort({ ...DEFAULT_FILTERS, chips: bestValue ? ['best'] : [], sort: filters.sort }),
-    [bestValue, filters.sort],
   );
   const sorted = useMemo(() => sortModels(shown, sort), [shown, sort]);
   const displayRows = useMemo(() => buildDisplayRows(sorted, groupBy, collapsed), [sorted, groupBy, collapsed]);
@@ -153,16 +180,7 @@ export function ModelsPage() {
   const selectedVisible = testableVisible.filter((id) => selected.has(id)).length;
 
   const onSort = useCallback(
-    (key: SortKey) =>
-      setFilters((old) => {
-        const best = old.chips.includes('best');
-        const chipsAfter = best
-          ? [...old.chips.filter((c) => c !== 'best' && c !== 'scored'), 'scored' as const]
-          : old.chips;
-        const current = effectiveSort(old);
-        const dir = current.key === key ? (current.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key);
-        return { ...old, chips: chipsAfter, sort: { key, dir } };
-      }),
+    (key: SortKey) => setFilters((old) => ({ ...old, sort: nextSort(old.sort, key) })),
     [setFilters],
   );
 
@@ -213,6 +231,19 @@ export function ModelsPage() {
 
   const selectedRows = useMemo(() => (data?.models ?? []).filter((row) => selected.has(row.id)), [data, selected]);
 
+  // The $/task the table shows, by offer, so a test run can be costed before it starts (the judge included).
+  const taskCosts = useMemo(() => {
+    const costs = new Map<string, number | null>();
+    for (const model of enriched) {
+      costs.set(`${model.row.provider_id}:${model.row.model_id}`, model.taskCost);
+    }
+    return costs;
+  }, [enriched]);
+  const costPerTask = useCallback(
+    (providerId: number, modelId: string) => taskCosts.get(`${providerId}:${modelId}`) ?? null,
+    [taskCosts],
+  );
+
   const attributions = useMemo(
     () => (settings.data?.sources ?? []).filter((source) => source.enabled).map((source) => source.attribution),
     [settings.data],
@@ -220,23 +251,15 @@ export function ModelsPage() {
 
   return (
     <Stack gap="lg">
-      <Group justify="space-between">
-        <Title order={2}>Models</Title>
+      <Group justify="space-between" gap="sm">
+        <Title order={1} size="h2">
+          Models
+        </Title>
         <Group gap="sm">
+          <ReadOnlyNote />
           <Button variant="default" leftSection={<History size={16} />} onClick={() => setRunsModal({ runId: null })}>
             Test runs
           </Button>
-          <ChangeOnly reason="Log in to run tests">
-            {(blocked) => (
-              <Button
-                leftSection={<FlaskConical size={16} />}
-                disabled={blocked || selectedRows.length === 0}
-                onClick={() => setRunTestsOpen(true)}
-              >
-                Test selected ({selectedRows.length})
-              </Button>
-            )}
-          </ChangeOnly>
           <RefreshMenu />
         </Group>
       </Group>
@@ -256,8 +279,24 @@ export function ModelsPage() {
       {models.isError && <ErrorState message={models.error.message} />}
       {data && profile && (
         <Stack gap={6}>
+          <Group justify="space-between" gap="sm" mih={30}>
+            {selectedRows.length > 0 ? (
+              <SelectionBar
+                count={selectedRows.length}
+                onTest={() => setRunTestsOpen(true)}
+                onClear={() => setSelected(new Set())}
+              />
+            ) : (
+              <Text size="xs" c="dimmed">
+                Select models with the checkboxes to test them.
+              </Text>
+            )}
+            <ColumnMenu visible={columns} onChange={setColumns} />
+          </Group>
           <ModelTable
             rows={displayRows}
+            measureModels={measureModels}
+            visible={columns}
             profile={profile}
             sort={sort}
             onSort={onSort}
@@ -268,26 +307,36 @@ export function ModelsPage() {
             onToggleAll={onToggleAll}
             onToggleGroup={onToggleGroup}
             handlers={handlers}
+            describedBy={countId}
             emptyMessage={
               data.models.length === 0
                 ? 'No models yet. Enable a provider in Settings, or wait for the first refresh.'
                 : 'No models match these filters.'
             }
           />
-          <Text size="sm" c="dimmed">
-            Showing {shown.length.toLocaleString()} of {data.models.length.toLocaleString()} models · selected{' '}
-            {selected.size}
+          <Text size="sm" c="dimmed" id={countId} aria-live="polite">
+            Showing {shown.length.toLocaleString()} of {data.models.length.toLocaleString()} models,{' '}
+            {describeSort(sort, profile.name)}
           </Text>
-          <Text size="xs" c="dimmed">
-            Prices: provider APIs and pricing pages, models.dev
-            {attributions.length > 0 ? ` · Scores: ${attributions.join(' · ')}` : ''}
-          </Text>
+          <TableLegend />
+          <Stack gap={2} maw="80ch" component="section" aria-label="Sources and licences">
+            <Text size="xs" c="dimmed">
+              Prices: provider APIs and pricing pages, models.dev
+            </Text>
+            {attributions.map((attribution) => (
+              <Text key={attribution} size="xs" c="dimmed">
+                Scores: {attribution}
+              </Text>
+            ))}
+          </Stack>
         </Stack>
       )}
 
       <ModelDetailsModal
         modelId={detailId}
         profile={profile}
+        rankedModels={shown}
+        freeModelCost={freeModelCost}
         onChangeModel={setDetailId}
         onClose={() => setDetailId(null)}
       />
@@ -295,6 +344,7 @@ export function ModelsPage() {
       <RunTestsModal
         opened={runTestsOpen}
         targets={selectedRows}
+        costPerTask={costPerTask}
         onRemove={onToggle}
         onClose={() => setRunTestsOpen(false)}
         onStarted={(runId) => {

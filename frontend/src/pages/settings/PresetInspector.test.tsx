@@ -53,7 +53,7 @@ describe('PresetInspector a preset made by hand', () => {
     expect(screen.queryByRole('img', { name: 'Managed by Vibonomics' })).toBeNull();
     // nothing here can be edited
     expect(screen.queryByLabelText('Minimum score')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
 
     const model = screen.getByRole('link', { name: 'Open deepseek/ds on OpenRouter' });
     expect(model).toHaveAttribute('href', 'https://openrouter.ai/deepseek/ds');
@@ -227,7 +227,7 @@ describe('AdoptPresetModal', () => {
     expect(screen.getAllByRole('img', { name: 'Managed by Vibonomics' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Adopt…' })).toBeNull();
     // the adopted item is not an unsaved change, and a later save keeps it
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
   });
 
@@ -244,7 +244,7 @@ describe('AdoptPresetModal', () => {
     const field = await screen.findByLabelText('Minimum score');
     await user.clear(field);
     await user.type(field, '70');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()).toBeDefined());
     expect(savedPresets()?.items.map((i) => i.slug)).toEqual(['vibonomics-other', 'my-tools']);
     expect(savedPresets()?.items[1]).toMatchObject({ adopted: true, min_score: 70 });
@@ -367,7 +367,7 @@ describe('AdoptPresetModal', () => {
     const user = userEvent.setup();
     renderSection();
     const dialog = await startAdopting(user);
-    expect(await dialog.findByText('OpenRouter is down.')).toBeInTheDocument();
+    expect(await dialog.findByText(/OpenRouter is down\./)).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Inspect again' })).toBeInTheDocument();
     expect(dialog.queryByRole('button', { name: 'Adopt this preset' })).toBeNull();
   });
@@ -385,7 +385,7 @@ describe('PresetInspector a preset Vibonomics made and no longer keeps', () => {
 
     await user.click(screen.getByRole('button', { name: 'Manage again' }));
     expect(await screen.findByLabelText('Preset name')).toHaveValue('old-one'.replace('old-one', 'old'));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items).toHaveLength(1));
     expect(savedPresets()?.items[0]).toMatchObject({ slug: 'vibonomics-old', adopted: false, enabled: false });
   });

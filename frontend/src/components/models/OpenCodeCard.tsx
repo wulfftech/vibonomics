@@ -4,6 +4,7 @@ import type { ProviderOut } from '../../api/types';
 import { providerColor, providerTextColor } from '../../lib/providerColors';
 import { ProviderDot } from '../ProviderDot';
 import { BalanceBody, BalanceFooter } from './BalanceBody';
+import { Tip } from './Tip';
 
 /**
  * One card for both OpenCode products. They share a vendor and an account but bill differently: Go is
@@ -36,18 +37,18 @@ export function OpenCodeCard({
           </Group>
           <Group gap={4} wrap="nowrap">
             {goProvider !== null && (
-              <Tooltip label="This workspace has the Go subscription, so plan windows are reported" withArrow>
+              <Tip label="This workspace has the Go subscription, so plan windows are reported">
                 <Badge size="xs" variant="light" color={providerColor('opencode-go')}>
                   Go
                 </Badge>
-              </Tooltip>
+              </Tip>
             )}
             {failed.length > 0 && (
-              <Tooltip label={failed[0].last_refresh_message ?? 'The last model refresh failed'} multiline maw={320}>
+              <Tip label={failed[0].last_refresh_message ?? 'The last model refresh failed'} maw={320}>
                 <Badge color="red" variant="light" size="xs">
                   Refresh failed
                 </Badge>
-              </Tooltip>
+              </Tip>
             )}
           </Group>
         </Group>

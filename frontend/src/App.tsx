@@ -1,7 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications, notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { setUnauthorizedListener } from './api/client';
 import { EventStreamProvider } from './api/EventStreamProvider';
@@ -15,9 +15,17 @@ import { needsLoginScreen } from './lib/auth';
 import { routerBasename } from './lib/basename';
 import { ModelsPage } from './pages/ModelsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { UsagePage } from './pages/UsagePage';
-import { cssVariablesResolver, theme } from './theme';
+import { cssVariablesResolver, GLOBAL_CSS, theme } from './theme';
+
+// The Models page is the landing page and stays in the main bundle; the rest load when first opened.
+const UsagePage = lazy(() => import('./pages/UsagePage').then((m) => ({ default: m.UsagePage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const PresetsPage = lazy(() => import('./pages/PresetsPage').then((m) => ({ default: m.PresetsPage })));
+
+/** A lazily loaded page, with the shared loading state while its code arrives. */
+function Deferred({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<LoadingState />}>{children}</Suspense>;
+}
 
 const ROUTES: RouteObject[] = [
   {
@@ -25,10 +33,54 @@ const ROUTES: RouteObject[] = [
     element: <AppLayout />,
     children: [
       { index: true, element: <ModelsPage /> },
-      { path: 'usage', element: <UsagePage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'settings/:section', element: <SettingsPage /> },
-      { path: 'settings/:section/:sub', element: <SettingsPage /> },
+      {
+        path: 'usage',
+        element: (
+          <Deferred>
+            <UsagePage />
+          </Deferred>
+        ),
+      },
+      {
+        path: 'presets',
+        element: (
+          <Deferred>
+            <PresetsPage />
+          </Deferred>
+        ),
+      },
+      {
+        path: 'presets/:slug',
+        element: (
+          <Deferred>
+            <PresetsPage />
+          </Deferred>
+        ),
+      },
+      {
+        path: 'settings',
+        element: (
+          <Deferred>
+            <SettingsPage />
+          </Deferred>
+        ),
+      },
+      {
+        path: 'settings/:section',
+        element: (
+          <Deferred>
+            <SettingsPage />
+          </Deferred>
+        ),
+      },
+      {
+        path: 'settings/:section/:sub',
+        element: (
+          <Deferred>
+            <SettingsPage />
+          </Deferred>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -64,7 +116,12 @@ export function AuthGate() {
 
   if (auth.data === undefined) {
     return auth.isError ? (
-      <ErrorState title="Vibonomics is unreachable" message={auth.error.message} />
+      <ErrorState
+        title="Vibonomics is unreachable"
+        message={`${auth.error.message} This page checks again every few seconds.`}
+        onRetry={() => void auth.refetch()}
+        retrying={auth.isFetching}
+      />
     ) : (
       <LoadingState />
     );
@@ -93,6 +150,7 @@ export function App({ env }: { env?: 'default' | 'test' }) {
 
   return (
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto" env={env}>
+      <style>{GLOBAL_CSS}</style>
       <Notifications />
       <QueryClientProvider client={queryClient}>
         <AuthGate />

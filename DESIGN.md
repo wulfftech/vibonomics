@@ -12,12 +12,14 @@ colors:
   ink-night: "#c9c9c9"
   rule: "#ced4da"
   rule-night: "#424242"
-  dimmed: "#6b7280"
+  dimmed: "#5c6370"
   dimmed-night: "#a6a6a6"
   grade-high: "#2b8a3e"
   grade-good: "#087f5b"
   grade-fair: "#e67700"
   grade-low: "#868e96"
+  price-mid: "#d9480f"
+  price-high: "#c92a2a"
   alarm: "#c92a2a"
 typography:
   page-title:
@@ -146,11 +148,13 @@ A neutral board with one indigo signal and a graded green-to-gray scale for figu
   link and checked filter chips.
 
 ### Secondary
-- **Data grades** (via `tone()`, never raw palette shades): **Grade High** green for scores of 80 or more and
-  free or very cheap prices; **Grade Good** teal for 60 to 79; **Grade Fair** yellow-orange for 40 to 59;
-  **Grade Low** gray below 40. Price bands use the green family from lighter to darker as the blended price
-  falls.
-- **Alarm** red: failed refreshes, errors, destructive actions, blocked plans.
+- **Data grades** (via `tone()`, never raw palette shades): **Grade High** green for scores of 80 or more;
+  **Grade Good** teal for 60 to 79; **Grade Fair** yellow-orange for 40 to 59; **Grade Low** gray below 40.
+- **Price heat** (blended $/1M, `blendedColor` in `lib/pricing.ts`): free and under $1 in three greens, strongest
+  for free; **Price Mid** orange for $1 to $5; **Price High** red above $5. Each band is the same hue in both
+  schemes, and the legend under the model table spells the bands out.
+- **Alarm** red: failed refreshes, errors, destructive actions, blocked plans. On a price, red is the top band
+  of the heat scale, never an error; anywhere else it is an alarm.
 - **Provider hues**: each provider has a fixed palette colour (OpenRouter indigo, OpenCode teal, Anthropic
   orange, OpenAI green, Google blue, and so on in `lib/providerColors.ts`; unknown ones get a stable hash).
   They appear as a filled dot and as the provider's name in `tone()` text.
@@ -159,13 +163,14 @@ A neutral board with one indigo signal and a graded green-to-gray scale for figu
 - **Paper** / **Board Night**: page and table background in light and dark.
 - **Panel Night**: card and popover surfaces in dark mode.
 - **Ink** / **Ink Night**: primary text.
-- **Dimmed** / **Dimmed Night**: secondary text, meta lines, attributions, timestamps. Both values are
-  overrides chosen to clear AA (Mantine's stock dimmed does not).
+- **Dimmed** / **Dimmed Night**: secondary text, meta lines, attributions, timestamps, and placeholders. Both
+  values are overrides that clear AA at rest and on a hovered or selected row (`theme.test.ts` holds them to it).
 - **Rule** / **Rule Night**: card borders, table dividers, input strokes.
 
 ### Named Rules
 **The Colour Is Data Rule.** Indigo is the interface's only voice. Every other hue encodes a value, a status
-or a provider. A hue that encodes nothing does not ship.
+or a provider, and an encoding a reader has to learn gets a visible legend. A hue that encodes nothing does not
+ship.
 
 **The tone() Rule.** Coloured text always goes through `tone()` (or a `light` variant, whose text the theme
 already darkens). `c="green"` resolves to the filled shade and fails AA on white; it is not used for text.
@@ -180,7 +185,8 @@ Inter is not bundled, so most machines render the system font; that is accepted.
 user copies into another tool.
 
 ### Hierarchy
-- **Page title** (700, 26px, 1.35): one per page, "Models", "Usage", "Settings" (Mantine `Title order={2}`).
+- **Page title** (700, 26px, 1.35): one per page, "Models", "Usage", "Presets", "Settings", as the page's h1
+  (`<Title order={1} size="h2">`). Sections below it step down one level at a time.
 - **Section title** (700, 18px, 1.45): settings cards, modal sections, preview blocks (`order={4}`); 16px
   (`order={5}`) for subsections.
 - **Body** (400, 14px, 1.45): almost all running text, inputs, table cells.
@@ -195,13 +201,17 @@ set in monospace. Nothing else is.
 
 ## Layout
 
-An app shell: a 56px header (instance name, refresh status, connection badge, scheme toggle), a 220px left
-navbar (Models, Usage, Settings, then session control and version at the foot), and the page in a 16px-padded
-main area. Below 48em the navbar collapses behind a burger.
+An app shell: a 56px header (logo and instance name, refresh status, connection badge, an orange "Unprotected"
+badge when no password guards a non-local instance, scheme toggle), a 220px left navbar (Models, Usage, Presets,
+Settings, then keyboard shortcuts, session control and version at the foot), and the page in a 16px-padded main
+area. A skip link is the first tab stop. Below 48em the navbar collapses behind a burger.
 
-Pages run full width. The Models page stacks: title row with actions at the right, a wrapping row of
-balance cards, a filter row (labelled selects), a row of quick-filter chips, then the virtualised table
-filling the remaining height, with a count line and the attribution text under it.
+Pages run full width. The Models page stacks: title row with actions at the right, an auto-filling grid of
+balance cards, a filter row (labelled selects), a row of quick-filter chips, then the virtualised table, with
+the count line (which names the sort), the colour legend and the attributions under it. Below 48em the balance
+cards fold into one line, everything but search sits behind "Filters (n)", and the table leads with Model,
+Value and $/task. Settings pages keep a sticky save bar at the viewport's foot while there are unsaved changes.
+Running prose is held to about 65ch.
 
 Spacing follows Mantine's scale (10, 12, 16, 20, 32). `xs` and `sm` dominate inside groups; `md` and `lg`
 separate blocks. Tables use 6px vertical and 10px horizontal cell padding, a fixed layout and per-column
@@ -232,12 +242,21 @@ Lucide at 14 to 18px, stroke 2, sitting inline with text.
 - **Light** (`variant="light"`, the most used variant overall): Indigo Wash fill with darkened indigo text, or
   the same in a semantic hue for status actions.
 - **Subtle** (`variant="subtle"`): no fill until hover; for secondary actions such as Log out.
-- **Filled** is used once. A filled button is a rare, deliberate primary.
+- **Filled** is for the commit of a flow only: Save, Apply, Run, and the confirm button of a dialog. Opening
+  something (Add provider, New preset) is `light`. A Save that also writes to OpenRouter says so in its label.
 - **Disabled:** kept visible for open-read visitors, so they can see what exists without being able to use it.
+
+### Tooltips
+- **Reach:** the theme opens every tooltip on hover, keyboard focus and touch. A tooltip that carries
+  information (a reason, a formula, a source) sits on a focusable target: a button, or `TipTarget` around a
+  Badge, Text or icon. Inside a table row, whose controls are reached with the arrow keys, the target takes
+  `tabIndex={-1}`.
+- **Focus:** one ring everywhere, `--vibonomics-focus` (indigo 8 in light, indigo 4 in dark), 2px, also on table
+  rows and charts that take focus.
 
 ### Chips
 - **Style:** pill quick filters under the filter row; unchecked is a light gray fill, checked adds a check
-  icon and the Indigo Wash fill with indigo text.
+  icon and the Indigo Wash fill with indigo text. Chips filter; they never sort.
 
 ### Badges
 - **Style:** `light` variant, `xs` or `sm`, sentence case (the theme removes Mantine's uppercase). Semantic hue
@@ -253,7 +272,7 @@ Lucide at 14 to 18px, stroke 2, sitting inline with text.
 
 ### Inputs / Fields
 - **Style:** 36px, 1px rule stroke, 8px radius, a label above in 14px medium.
-- **Focus:** Mantine's indigo focus ring.
+- **Focus:** the border and ring take `--vibonomics-focus` (see Tooltips).
 - **Secrets:** a key field shows only whether it is set and its hint, never the value.
 
 ### Navigation
@@ -262,11 +281,22 @@ Lucide at 14 to 18px, stroke 2, sitting inline with text.
 
 ### Model Table (signature)
 The board itself. A bordered card holding a virtualised table with a sticky header, sortable columns
-(arrows beside the label), row hover highlight and a checkbox column. A model cell carries the name in
+(arrows beside the label), row hover highlight and a checkbox column. Columns run value first: Model, Provider,
+Value index, Score, $/task, Blended $/1M, then the rest, which a column menu shows or hides. It opens sorted
+by value. The select and Model columns stay pinned when the table scrolls sideways, and the Model cell carries
+the provider dot and the monospace model id with its copy and config actions. The body is one tab stop: the
+arrow keys or j/k move between rows, Enter opens details, `c` copies the id. A selection shows a bar
+("n selected · Test · Clear") rather than a permanently disabled button. A model cell carries the name in
 medium weight, inline badges, and a 12px dimmed meta line (creator, context, tools, reasoning). The provider
 cell is a coloured dot plus the provider name in its `tone()`. Prices and scores are coloured by grade; the
 value cell pairs the index with a 3px progress bar in the same grade colour. Copy buttons sit beside
 monospace ids. Missing figures show an em dash in dimmed text, never a zero.
+
+### Presets Page
+A page of its own in the navigation. The operator gets the preset list beside the editor, Preview and Apply; a
+visitor to an open-read instance gets a read-only table of each managed preset's `@preset/<slug>` address (with a
+copy button) and the model Vibonomics last wrote to it. Raw preset figures are labelled "Score per $", never
+"Value", which belongs to the 0-100 index on the Models page.
 
 ### Balance Card
 One per vendor, in a wrapping row above the filters: provider dot and name, the figures or "not exposed by
@@ -279,7 +309,9 @@ the API" with a console link, and a footer with "updated n min ago" and a per-ca
 - **Do** use the grade scale (green 80+, teal 60+, yellow 40+, gray below) for any new score figure.
 - **Do** give every new surface `withBorder` and keep it flat.
 - **Do** set copyable ids and snippets in monospace with a copy button beside them.
-- **Do** show missing data as a dimmed em dash and failed data as a red badge, with the reason one hover away.
+- **Do** show missing data as a dimmed em dash and failed data as a red badge, with the reason one hover, focus
+  or tap away (a focusable target, see Tooltips).
+- **Do** name what failed in an error state and offer Retry; a visitor has no server log to check.
 - **Do** keep controls visible but disabled for open-read visitors.
 
 ### Don't:
@@ -287,5 +319,6 @@ the API" with a console link, and a footer with "updated n min ago" and a per-ca
 - **Don't** add hero banners, splash sections or illustrations inside the app.
 - **Don't** introduce a second brand hue, or use a palette hue as decoration.
 - **Don't** use `c="<colour>"` for text; it fails AA on white.
+- **Don't** put information in a tooltip on a target that cannot take focus.
 - **Don't** add ad-hoc CSS files; Mantine props and small inline styles only.
 - **Don't** add shadows to cards or panels.

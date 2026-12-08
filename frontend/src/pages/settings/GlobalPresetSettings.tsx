@@ -19,7 +19,9 @@ export function GlobalPresetSettings({
   return (
     <Stack gap="lg">
       <Stack gap={4}>
-        <Title order={4}>Global settings</Title>
+        <Title order={2} size="h4">
+          Global settings
+        </Title>
         <Text size="sm" c="dimmed">
           These apply to every preset. A preset can block more of its own.
         </Text>

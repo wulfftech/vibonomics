@@ -110,3 +110,47 @@ describe('SaveBar and unsaved edits', () => {
     expect(screen.getByText('refresh section')).toBeInTheDocument();
   });
 });
+
+describe('SaveBar while edited', () => {
+  it('sticks to the bottom of the window and says how many changes are unsaved', () => {
+    renderBare(bar({ dirty: true, changes: 3 }));
+    const region = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(region).toHaveStyle({ position: 'sticky' });
+    expect(within(region).getByText('3 unsaved changes')).toBeInTheDocument();
+  });
+
+  it('says "Unsaved changes" when nobody counted them', () => {
+    renderBare(bar({ dirty: true }));
+    expect(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByText('Unsaved changes')).toBeTruthy();
+  });
+
+  it('names what Save does when it does more than save', () => {
+    renderBare(bar({ dirty: true, saveLabel: 'Save and write to OpenRouter' }));
+    expect(screen.getByRole('button', { name: 'Save and write to OpenRouter' })).toBeEnabled();
+  });
+
+  it('lets the user move between addresses that share the draft without a prompt', async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/presets/:slug',
+          element: (
+            <>
+              <Link to="/presets/other">Other preset</Link>
+              <SaveBar dirty saving={false} onSave={vi.fn()} onReset={vi.fn()} guardWithin="/presets" />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: ['/presets/one'] },
+    );
+    render(
+      <MantineProvider>
+        <RouterProvider router={router} />
+      </MantineProvider>,
+    );
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Other preset' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/presets/other'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});

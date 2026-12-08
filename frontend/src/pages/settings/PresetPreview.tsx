@@ -36,7 +36,9 @@ export function PresetPreview({
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Stack gap={0}>
-            <Title order={4}>Preview</Title>
+            <Title order={3} size="h4">
+              Preview
+            </Title>
             <Text size="sm" c="dimmed">
               What the next update would write to OpenRouter, worked out from your saved settings. Previewing changes
               nothing; the update is sent when you press Apply, when you Save with writing switched on, or on the
@@ -78,7 +80,12 @@ export function PresetPreview({
             This preview was made from settings that were not saved. Preview again to be able to apply.
           </Alert>
         )}
-        {plan.isError && asked && <ErrorState message={plan.error.message} />}
+        {plan.isError && asked && (
+          <ErrorState
+            title="Could not make the preview"
+            message={`${plan.error.message} Nothing was written. Press Preview to try again.`}
+          />
+        )}
         {current !== undefined && <PresetPlanView plan={current} />}
       </Stack>
     </Card>
@@ -93,7 +100,9 @@ export function LastRun({ slug, last }: { slug: string; last: PresetSlugState | 
   return (
     <Card withBorder padding="md">
       <Stack gap={4}>
-        <Title order={4}>Last run</Title>
+        <Title order={3} size="h4">
+          Last run
+        </Title>
         <Text size="sm" title={dateTime(last.last_run_at)}>
           {relativeTime(last.last_run_at)} ({last.last_trigger}): {last.last_status}
         </Text>

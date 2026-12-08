@@ -121,3 +121,17 @@ describe('blendedColor', () => {
     expect(blendedColor(0, true)).toContain('green');
   });
 });
+
+describe('blendedColor bands', () => {
+  it('grades prices under $1 in three steps in light mode as well as dark', () => {
+    const light = (price: number) => /^light-dark\((.*), var\(/.exec(blendedColor(price) ?? '')?.[1];
+    expect(new Set([light(0.05), light(0.3), light(0.7)]).size).toBe(3);
+    expect(blendedColor(0, true)).toBe(blendedColor(0.05));
+  });
+
+  it('keeps each band one hue in both schemes', () => {
+    expect(blendedColor(2)).toMatch(/orange-9.*orange-3/);
+    expect(blendedColor(10)).toMatch(/red-9.*red-3/);
+    expect(blendedColor(0.3)).toMatch(/green-9.*green-3/);
+  });
+});

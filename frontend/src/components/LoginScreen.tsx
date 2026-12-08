@@ -1,25 +1,43 @@
-import { Button, Card, Center, Group, PasswordInput, Stack, Text, Title } from '@mantine/core';
-import { ChartNoAxesCombined } from 'lucide-react';
+import { Button, Card, Center, Group, PasswordInput, Stack, Text, Title, type TitleOrder } from '@mantine/core';
 import { useState } from 'react';
+import { ApiError } from '../api/client';
 import { useLogin } from '../api/system';
+import { VibonomicsMark } from './VibonomicsMark';
 
-/** The password form. `note` says what the password is for. */
-export function LoginCard({ note }: { note: string }) {
+/** What the password field says when a login fails: the problem, then what to do about it. */
+function loginErrorMessage(error: Error | null): string | undefined {
+  if (error === null) {
+    return undefined;
+  }
+  if (error instanceof ApiError && error.status === 401) {
+    return 'Wrong password. Check it and try again.';
+  }
+  return `${error.message} Try again in a minute.`;
+}
+
+/**
+ * The password form. `note` says what the password is for. `headingOrder` is 1 when the card is the whole page and 2
+ * (the default) when it sits under a page title.
+ */
+export function LoginCard({ note, headingOrder = 2 }: { note: string; headingOrder?: TitleOrder }) {
   const login = useLogin();
   const [password, setPassword] = useState('');
 
   return (
     <Card withBorder padding="lg" w={360} maw="100%">
       <form
+        aria-label="Log in"
         onSubmit={(event) => {
           event.preventDefault();
           login.mutate(password);
         }}
       >
         <Stack gap="md">
-          <Group gap="sm">
-            <ChartNoAxesCombined size={20} color="var(--mantine-primary-color-filled)" aria-hidden />
-            <Title order={3}>Vibonomics</Title>
+          <Group gap="sm" wrap="nowrap">
+            <VibonomicsMark size={20} decorative />
+            <Title order={headingOrder} size="h3">
+              Vibonomics
+            </Title>
           </Group>
           <Text size="sm" c="dimmed">
             {note}
@@ -29,11 +47,11 @@ export function LoginCard({ note }: { note: string }) {
             autoComplete="current-password"
             value={password}
             autoFocus
-            error={login.error?.message}
+            error={loginErrorMessage(login.error)}
             onChange={(event) => setPassword(event.currentTarget.value)}
           />
           <Button type="submit" loading={login.isPending} disabled={password === ''}>
-            Sign in
+            Log in
           </Button>
         </Stack>
       </form>
@@ -45,7 +63,7 @@ export function LoginCard({ note }: { note: string }) {
 export function LoginScreen() {
   return (
     <Center mih="100dvh" p="md">
-      <LoginCard note="This instance is password protected." />
+      <LoginCard headingOrder={1} note="This instance is password protected. Enter the password to continue." />
     </Center>
   );
 }

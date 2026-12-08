@@ -97,3 +97,33 @@ export function taskCostExplanation(model: EnrichedModel, profile: UsageProfile)
       return 'Prices unknown';
   }
 }
+
+/** What each $/task source means, for the label beside the figure. */
+export const TASK_COST_SOURCES = {
+  measured: 'measured by your tests',
+  reported: 'reported by benchmarks',
+  estimated: 'estimated from the usage profile',
+} as const;
+
+/** The value index explained: the raw figure, the scale, and how a free model is costed. */
+export function valueExplanation(model: EnrichedModel): string {
+  const basis =
+    model.assumedFreeCost !== null
+      ? ` Free models are costed at ${money(model.assumedFreeCost)}/1M for this ranking (Settings › Scoring).`
+      : '';
+  const raw = `${model.value === null ? '—' : valuePoints(model.value)} score points per $ per task`;
+  if (model.valueIndex === null) {
+    return `${raw}.${basis}`;
+  }
+  return `${raw}: value index ${Math.round(model.valueIndex)} of 100, on a log scale among the rows shown.${basis}`;
+}
+
+/** "3 sources", for the score's tooltip and the details. */
+export function sourcesLabel(count: number): string {
+  return `${count} source${count === 1 ? '' : 's'}`;
+}
+
+/** Score points per dollar, readable at any size: 10,596 rather than 10595.9, 4.2 rather than 4. */
+export function valuePoints(value: number): string {
+  return value >= 100 ? Math.round(value).toLocaleString() : value.toFixed(1);
+}

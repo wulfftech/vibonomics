@@ -48,7 +48,7 @@ describe('PresetEditor a new preset', () => {
     expect(screen.getAllByText('not created yet')).toHaveLength(2);
     expect(screen.getByLabelText('Preset name')).toHaveValue('my-fast-preset');
     expect(screen.getByLabelText('Preset name')).toHaveAttribute('readonly');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items).toHaveLength(2));
     const [first, added] = savedPresets()?.items ?? [];
     expect(first.slug).toBe(SLUG);
@@ -70,7 +70,7 @@ describe('PresetEditor a new preset', () => {
     await user.type(await screen.findByLabelText('Preset name'), 'fresh');
     await user.click(screen.getByRole('button', { name: 'Add preset' }));
     await user.click(await screen.findByLabelText(/Let Vibonomics write this preset/));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(calls('api/presets/apply')).toHaveLength(1));
     const planned = JSON.parse((calls('api/presets/plan')[0][1] as RequestInit).body as string) as { slug: string };
     expect(planned).toEqual({ slug: 'vibonomics-fresh' });
@@ -116,7 +116,7 @@ describe('PresetEditor a new preset', () => {
     await user.click(dialog.getByRole('combobox', { name: 'Start from preset (optional)' }));
     await user.click(await screen.findByRole('option', { name: /My tools/, hidden: true }));
     await user.click(dialog.getByRole('button', { name: 'Add preset' }));
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items.at(-1)?.template_slug).toBe('my-tools'));
   });
 });
@@ -141,17 +141,34 @@ describe('PresetEditor the form', () => {
     await user.click(screen.getByText('My tools (my-tools)'));
     expect(picker).toHaveValue('My tools (my-tools)');
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].template_slug).toBe('my-tools'));
   });
 
-  it('falls back to typing a slug, and says why, when OpenRouter cannot list the presets', async () => {
-    serve({ catalog: [], catalogError: 'Add an OpenRouter API key under Settings, Providers first.' });
+  it('turns Start from preset off, and says why, when OpenRouter cannot list the presets', async () => {
+    serve({ catalog: [], catalogError: 'Could not read your presets from OpenRouter: timed out' });
     open();
     renderSection();
     const field = await screen.findByLabelText(/Start from preset/);
-    expect(field).toHaveAttribute('placeholder', 'my-preset');
-    expect(screen.getByText(/The list of your presets is unavailable: Add an OpenRouter API key/)).toBeInTheDocument();
+    expect(field).toBeDisabled();
+    expect(
+      screen.getByText(
+        'The list of your presets is unavailable: Could not read your presets from OpenRouter: timed out',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says there is no key, rather than what the sync said, when OpenRouter has none', async () => {
+    serve({
+      providers: [],
+      catalog: [],
+      catalogError: 'Add an OpenRouter API key under Settings, Providers first.',
+    });
+    open();
+    renderSection();
+    const field = await screen.findByLabelText(/Start from preset/);
+    await waitFor(() => expect(field).toBeDisabled());
+    expect(screen.getByText(/The list of your presets is unavailable: No OpenRouter API key/)).toBeInTheDocument();
   });
 
   it.each([
@@ -166,7 +183,7 @@ describe('PresetEditor the form', () => {
     await user.clear(field);
     await user.type(field, '15');
     await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0][key]).toBe(limit));
   });
 
@@ -180,7 +197,7 @@ describe('PresetEditor the form', () => {
     await user.clear(field);
     await user.type(field, '3');
     await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].max_models).toBe(3));
   });
 
@@ -198,7 +215,7 @@ describe('PresetEditor the form', () => {
     await user.tripleClick(field);
     await user.keyboard('0.5');
     await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[1].interval_hours).toBe(0.5));
   });
 
@@ -214,7 +231,7 @@ describe('PresetEditor the form', () => {
     await user.type(cost, '0.05');
     await user.type(value, '2000');
     await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].max_task_cost).toBe(0.05));
     expect(savedPresets()?.items[0].min_value).toBe(2000);
   });
@@ -230,7 +247,7 @@ describe('PresetEditor the form', () => {
     await user.clear(cost);
     await user.clear(screen.getByLabelText('Minimum value'));
     await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].max_task_cost).toBeNull());
     expect(savedPresets()?.items[0].min_value).toBeNull();
   });
@@ -262,7 +279,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     await user.keyboard('0.5');
     await user.tab();
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()).toBeDefined());
     const saved = savedPresets()?.items ?? [];
     expect(saved[0]).toEqual(TWO.items[0]);
@@ -300,7 +317,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     const select = await screen.findByRole('combobox', { name: 'Own test scores' });
     expect(select).toHaveValue(shown);
     await pick(user, 'Own test scores', saved === null ? 'Use the blend' : 'Follow the global setting');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].prefer_own_tests).toBe(saved === null ? false : null));
   });
 
@@ -322,7 +339,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     expect(freeOnly).toBeEnabled();
     await user.click(fallback);
     await user.click(freeOnly);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() =>
       expect(savedPresets()?.items[0]).toMatchObject({
@@ -356,7 +373,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
       'openai/*{Enter}OPENAI/*{Enter}*:free{Enter}',
     );
     await user.type(screen.getByRole('combobox', { name: 'Blocked providers' }), 'deepinfra{Enter}');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()).toBeDefined());
     expect(savedPresets()).toMatchObject({ blocked_models: ['openai/*', '*:free'], blocked_providers: ['deepinfra'] });
     expect(savedPresets()?.items).toHaveLength(1);
@@ -373,7 +390,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     await user.click(screen.getByRole('combobox', { name: 'Blocked models' }));
     await user.keyboard('{Backspace}');
     expect(screen.queryByText('*:free')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.blocked_models).toEqual(['openai/*']));
   });
 });
@@ -394,7 +411,7 @@ describe('PresetEditor stop managing', () => {
 
     // nothing is sent until Save, and Discard brings it back
     expect(calls('api/settings', 'PUT')).toHaveLength(0);
-    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()).toBeDefined());
     expect(savedPresets()?.items.map((i) => i.slug)).toEqual([SLUG]);
     expect(savedPresets()?.items[0]).toEqual(TWO.items[0]);

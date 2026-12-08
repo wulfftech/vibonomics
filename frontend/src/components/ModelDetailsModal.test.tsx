@@ -2,7 +2,9 @@ import { MantineProvider } from '@mantine/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { ModelDetail } from '../api/types';
+import type { ModelDetail, ModelRow, UsageProfile } from '../api/types';
+import { money } from '../lib/format';
+import { enrichModels } from '../lib/modelTable';
 import { tone } from '../lib/tone';
 import { FreeTerms, ModelDetailsModal, ScoreCard, TestsTab } from './ModelDetailsModal';
 import { OWN_TEST_COMPOSITE_NOTE, OWN_TEST_NOTE } from './models/cells';
@@ -243,5 +245,83 @@ describe('ModelDetailsModal, scores', () => {
     expect(screen.getByText('Coding')).toBeInTheDocument();
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText(/third-party metrics listed below are not used/)).toBeNull();
+  });
+});
+
+describe('ModelDetailsModal, the answer strip', () => {
+  const agentic: UsageProfile = {
+    id: 'agentic',
+    name: 'Agentic',
+    input_weight: 3,
+    output_weight: 1,
+    cache_hit_rate: 0,
+    task_input_tokens: 30_000,
+    task_output_tokens: 10_000,
+  };
+  const row = {
+    id: 9,
+    name: 'Reported',
+    model_id: 'acme/reported',
+    provider_id: 1,
+    provider_type: 'openrouter',
+    provider_name: 'OpenRouter',
+    creator: 'acme',
+    canonical_id: null,
+    context_length: 128_000,
+    max_output: 8192,
+    input_modalities: ['text'],
+    tool_call: true,
+    reasoning: false,
+    open_weights: false,
+    release_date: null,
+    price: { input: 3, output: 15, cache_read: null, cache_write: null },
+    list_price: null,
+    discount: null,
+    is_free: false,
+    pricing_source: 'test',
+    first_seen: '2026-01-01T00:00:00Z',
+    active: true,
+    testable: true,
+    scores: {
+      intelligence: 60,
+      coding: 70,
+      agentic: 80,
+      composite: 72,
+      own_test: null,
+      own_test_preferred: false,
+      source_count: 3,
+    },
+    reported_cost_per_task: 0.42,
+    test: null,
+  } as unknown as ModelRow;
+
+  it('shows the same $/task and source as the table, with the profile estimate as a second line', () => {
+    loaded = {
+      row,
+      description: null,
+      tests: [],
+      metrics: [],
+      attributions: [],
+      reported_cost_sources: [],
+    } as unknown as ModelDetail;
+    const ranked = enrichModels([row], agentic);
+    render(
+      <MantineProvider>
+        <ModelDetailsModal
+          modelId={9}
+          profile={agentic}
+          rankedModels={ranked}
+          onChangeModel={() => undefined}
+          onClose={() => undefined}
+        />
+      </MantineProvider>,
+    );
+    // The table's figure: reported by benchmarks, not the estimate ((30k × 3 + 10k × 15) / 1M = $0.24).
+    expect(ranked[0].taskCost).toBe(0.42);
+    expect(screen.getByText(money(0.42))).toBeInTheDocument();
+    expect(screen.getAllByText('reported by benchmarks').length).toBeGreaterThan(0);
+    expect(screen.getByText(`estimate from token profile: ${money(0.24)}`)).toBeInTheDocument();
+    expect(screen.getByText('composite of 3 sources')).toBeInTheDocument();
+    expect(screen.getByText('Value index')).toBeInTheDocument();
   });
 });

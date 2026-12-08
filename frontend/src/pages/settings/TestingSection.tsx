@@ -61,7 +61,7 @@ function SandboxDescription({ mode }: { mode: SandboxMode }) {
 }
 
 export function TestingSection() {
-  const { query, value, update, dirty, submit, saving, reset } = useSettingsDraft(['evals']);
+  const { query, value, update, dirty, changes, submit, saving, reset } = useSettingsDraft(['evals']);
   const judges = useJudges();
   const options = useMemo(
     () => (judges.data ?? []).map((j) => ({ value: judgeValue(j), label: judgeLabel(j) })),
@@ -72,7 +72,14 @@ export function TestingSection() {
     return <LoadingState />;
   }
   if (query.isError || value === null || query.data === undefined) {
-    return <ErrorState message={query.error?.message} />;
+    return (
+      <ErrorState
+        subject="the settings"
+        message={`${query.error?.message ?? 'No answer from the server.'} Retry, or reload the page.`}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    );
   }
   const evals = value.evals;
   const setEvals = (patch: Partial<typeof evals>) => update((old) => ({ ...old, evals: { ...old.evals, ...patch } }));
@@ -89,8 +96,10 @@ export function TestingSection() {
   return (
     <Stack gap="lg">
       <Stack gap={4}>
-        <Title order={3}>Testing</Title>
-        <Text size="sm" c="dimmed">
+        <Title order={2} size="h3">
+          Testing
+        </Title>
+        <Text size="sm" c="dimmed" maw="65ch">
           Vibonomics&apos;s own tests run small coding and agentic tasks against models you pick, graded by a judge
           model. They make real API calls billed to your keys.
         </Text>
@@ -98,7 +107,9 @@ export function TestingSection() {
 
       <Card withBorder padding="md">
         <Stack gap="md">
-          <Title order={4}>Judge and limits</Title>
+          <Title order={3} size="h4">
+            Judge and limits
+          </Title>
           <Select
             label="Default judge"
             description="Preselected when starting a test run. Pick a strong model with tool calling."
@@ -117,7 +128,7 @@ export function TestingSection() {
               });
             }}
           />
-          <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
+          <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md" style={{ alignItems: 'end' }}>
             <NumberInput
               label="Max steps"
               description="Tool-call turns per task"
@@ -160,14 +171,16 @@ export function TestingSection() {
       <Card withBorder padding="md">
         <Stack gap="sm">
           <Group justify="space-between">
-            <Title order={4}>Code sandbox</Title>
+            <Title order={3} size="h4">
+              Code sandbox
+            </Title>
             <Group gap={6}>
               <Text size="sm" c="dimmed">
                 Effective mode
               </Text>
               <Badge
                 variant="light"
-                color={effective === 'disabled' ? 'yellow' : effective === 'local' ? 'red' : 'green'}
+                color={effective === 'disabled' ? 'gray' : effective === 'local' ? 'red' : 'green'}
               >
                 {effective}
               </Badge>
@@ -182,16 +195,20 @@ export function TestingSection() {
           <SandboxDescription mode={evals.sandbox_mode} />
           {evals.sandbox_mode === 'sidecar' && !query.data.sandbox.sidecar_url_set && (
             <Alert color="yellow" icon={<TriangleAlert size={16} />}>
-              <Code>VIBONOMICS_SANDBOX_URL</Code> isn&apos;t set, so tests fall back to judge-only grading.
+              <Code>VIBONOMICS_SANDBOX_URL</Code> isn&apos;t set, so tests fall back to judge-only grading. Set it to
+              the sandbox container&apos;s address and restart Vibonomics, or choose Disabled.
             </Alert>
           )}
           <Text size="xs" c="dimmed">
             The effective mode reflects the saved setting.
+            {effective === 'disabled' &&
+              evals.sandbox_mode !== 'disabled' &&
+              ' It is disabled because no sandbox is configured, so coding tasks are graded from transcripts only. To run their code, set VIBONOMICS_SANDBOX_URL and restart.'}
           </Text>
         </Stack>
       </Card>
 
-      <SaveBar dirty={dirty} saving={saving} onReset={reset} onSave={() => submit()} />
+      <SaveBar dirty={dirty} changes={changes} saving={saving} onReset={reset} onSave={() => submit()} />
     </Stack>
   );
 }

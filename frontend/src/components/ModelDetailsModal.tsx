@@ -12,19 +12,27 @@ import {
   Tabs,
   Text,
   Title,
-  Tooltip,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { ExternalLink } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useModelDetail } from '../api/models';
 import type { ModelDetail, UsageProfile } from '../api/types';
 import { compactTokens, dateOnly, dateTime, DASH, discountLabel, integer, money, relativeTime } from '../lib/format';
-import { listPrices } from '../lib/modelTable';
-import { clientName, scoreColor } from '../lib/modelText';
-import { blendedPrice, profileFormula, taskCost } from '../lib/pricing';
+import { enrichModels, listPrices, type EnrichedModel } from '../lib/modelTable';
+import {
+  clientName,
+  scoreColor,
+  sourcesLabel,
+  TASK_COST_SOURCES,
+  valuePoints,
+  taskCostExplanation,
+  valueExplanation,
+} from '../lib/modelText';
+import { blendedColor, profileFormula } from '../lib/pricing';
 import { isGraded, statusColor, statusLabel } from '../lib/status';
-import { ModelBadges, OWN_TEST_COMPOSITE_NOTE, OwnTestMark, ScoreNumber } from './models/cells';
+import { ModelBadges, OWN_TEST_COMPOSITE_NOTE, OwnTestMark, ScoreNumber, TaskCostFigure } from './models/cells';
+import { Tip } from './models/Tip';
 import { CopyIconButton } from './CopyIconButton';
 import { ProviderDot } from './ProviderDot';
 import { providerTextColor } from '../lib/providerColors';
@@ -101,7 +109,148 @@ export function FreeTerms({ detail }: { detail: ModelDetail }) {
   );
 }
 
-function OverviewTab({ detail, profile }: { detail: ModelDetail; profile: UsageProfile | undefined }) {
+/** A labelled figure in the strip at the top of Overview. */
+function StripFact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <Stack gap={2} miw={0}>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      {children}
+      {note}
+    </Stack>
+  );
+}
+
+/**
+ * The answer first: value index, score, $/task and blended price for the chosen usage profile. The figures are the
+ * table's own (`model` is the row the table ranked), so the two never disagree.
+ */
+export function AnswerStrip({ model, profile }: { model: EnrichedModel; profile: UsageProfile }) {
+  const { row } = model;
+  const { scores } = row;
+  const source = model.taskCostSource;
+  const estimate = model.estimatedTaskCost;
+  const otherEstimate =
+    source !== null && source !== 'estimated' && estimate !== null && money(estimate) !== money(model.taskCost);
+  return (
+    <Card withBorder padding="md">
+      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" verticalSpacing="md">
+        <StripFact
+          label="Value index"
+          note={
+            <Text size="xs" c="dimmed">
+              {model.value === null
+                ? 'needs a score and a price'
+                : model.value === Infinity
+                  ? 'free, with a score'
+                  : `${valuePoints(model.value)} points per $ per task`}
+            </Text>
+          }
+        >
+          {model.valueIndex === null ? (
+            <Text size="xl" fw={700} c="dimmed">
+              {DASH}
+            </Text>
+          ) : (
+            <Tip label={valueExplanation(model)} maw={320} style={{ alignSelf: 'flex-start' }}>
+              <Text size="xl" fw={700} style={{ color: tone(scoreColor(model.valueIndex)) }}>
+                {Math.round(model.valueIndex)}
+              </Text>
+            </Tip>
+          )}
+        </StripFact>
+        <StripFact
+          label="Score"
+          note={
+            scores.composite !== null && scores.composite !== undefined ? (
+              <Text size="xs" c="dimmed">
+                composite of {sourcesLabel(scores.source_count)}
+              </Text>
+            ) : (
+              <Text size="xs" c="dimmed">
+                no benchmark matched
+              </Text>
+            )
+          }
+        >
+          <Group gap={6} wrap="nowrap">
+            {scores.composite === null || scores.composite === undefined ? (
+              <Text size="xl" fw={700} c="dimmed">
+                {DASH}
+              </Text>
+            ) : (
+              <Text size="xl" fw={700} style={{ color: tone(scoreColor(scores.composite)) }}>
+                {Math.round(scores.composite)}
+              </Text>
+            )}
+            {scores.own_test_preferred && <OwnTestMark label={OWN_TEST_COMPOSITE_NOTE} size={16} />}
+          </Group>
+        </StripFact>
+        <StripFact
+          label="$/task"
+          note={
+            <>
+              {source !== null && (
+                <Text size="xs" c="dimmed">
+                  {TASK_COST_SOURCES[source]}
+                </Text>
+              )}
+              {otherEstimate && (
+                <Text size="xs" c="dimmed">
+                  estimate from token profile: {money(estimate)}
+                </Text>
+              )}
+            </>
+          }
+        >
+          {source === null ? (
+            <TaskCostFigure model={model} size="xl" />
+          ) : (
+            <Tip label={taskCostExplanation(model, profile)} maw={300} style={{ alignSelf: 'flex-start' }}>
+              <TaskCostFigure model={model} size="xl" />
+            </Tip>
+          )}
+        </StripFact>
+        <StripFact
+          label={`Blended $/1M, ${profile.name}`}
+          note={
+            <Text size="xs" c="dimmed">
+              {profileFormula(profile)}
+            </Text>
+          }
+        >
+          {model.blended === null ? (
+            <Text size="xl" fw={700} c="dimmed">
+              {DASH}
+            </Text>
+          ) : (
+            <Group gap={6} wrap="nowrap" align="baseline">
+              <Text size="xl" fw={700} style={{ color: blendedColor(model.blended, row.is_free) }}>
+                {row.is_free ? 'Free' : money(model.blended)}
+              </Text>
+              {model.listBlended !== null && model.listBlended > model.blended && (
+                <Text size="sm" c="dimmed" td="line-through">
+                  {money(model.listBlended)}
+                </Text>
+              )}
+            </Group>
+          )}
+        </StripFact>
+      </SimpleGrid>
+    </Card>
+  );
+}
+
+function OverviewTab({
+  detail,
+  model,
+  profile,
+}: {
+  detail: ModelDetail;
+  model: EnrichedModel | null;
+  profile: UsageProfile | undefined;
+}) {
   const { row } = detail;
   const list = listPrices(row);
   const discounted = list !== null;
@@ -113,34 +262,30 @@ function OverviewTab({ detail, profile }: { detail: ModelDetail; profile: UsageP
   ];
   return (
     <Stack gap="md">
+      {model !== null && profile !== undefined && <AnswerStrip model={model} profile={profile} />}
       <FreeTerms detail={detail} />
       <Card withBorder padding="md">
         <Stack gap="sm">
           <Title order={4}>Prices per 1M tokens</Title>
-          <Table verticalSpacing="xs" withRowBorders>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th />
-                <Table.Th>{discounted ? 'Now' : 'Price'}</Table.Th>
-                {discounted && <Table.Th>List</Table.Th>}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {priceRows.map(([label, now, was]) => (
-                <Table.Tr key={label}>
-                  <Table.Td>{label}</Table.Td>
-                  <Table.Td>{money(now)}</Table.Td>
-                  {discounted && (
-                    <Table.Td>
-                      <Text size="sm" c="dimmed" td={was !== now ? 'line-through' : undefined}>
-                        {money(was)}
-                      </Text>
-                    </Table.Td>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xl" verticalSpacing={4} maw={640}>
+            {priceRows.map(([label, now, was]) => (
+              <Group key={label} justify="space-between" wrap="nowrap" gap="xs">
+                <Text size="sm" c="dimmed">
+                  {label}
+                </Text>
+                <Group gap={6} wrap="nowrap">
+                  <Text size="sm" fw={500}>
+                    {money(now)}
+                  </Text>
+                  {discounted && was !== now && (
+                    <Text size="sm" c="dimmed" td="line-through" aria-label={`list ${money(was)}`}>
+                      {money(was)}
+                    </Text>
                   )}
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+                </Group>
+              </Group>
+            ))}
+          </SimpleGrid>
           {discounted && (
             <Group gap="xs">
               <Badge color="green" variant="light">
@@ -154,14 +299,9 @@ function OverviewTab({ detail, profile }: { detail: ModelDetail; profile: UsageP
               )}
             </Group>
           )}
-          {profile && (
-            <Text size="sm">
-              Blended ({profile.name}): <b>{row.is_free ? 'Free' : money(blendedPrice(row.price, profile))}</b> · est.{' '}
-              {money(taskCost(row.price, profile, row.is_free))} per task
-              <Text span size="xs" c="dimmed">
-                {' '}
-                — {profileFormula(profile)}
-              </Text>
+          {model === null && (
+            <Text size="xs" c="dimmed">
+              Pick a usage profile on the Models page for the blended price and $/task.
             </Text>
           )}
           <Text size="xs" c="dimmed">
@@ -188,9 +328,7 @@ function OverviewTab({ detail, profile }: { detail: ModelDetail; profile: UsageP
             <Fact label="Max output">{compactTokens(row.max_output)}</Fact>
             <Fact label="Released">{dateOnly(row.release_date)}</Fact>
             <Fact label="First seen">
-              <Tooltip label={dateTime(row.first_seen)}>
-                <span>{relativeTime(row.first_seen)}</span>
-              </Tooltip>
+              <Tip label={dateTime(row.first_seen)}>{relativeTime(row.first_seen)}</Tip>
             </Fact>
             <Fact label="Creator">{row.creator ?? DASH}</Fact>
             <Fact label="Canonical model">{row.canonical_id ? <Code>{row.canonical_id}</Code> : DASH}</Fact>
@@ -249,13 +387,15 @@ export function ScoreCard({
 function ScoresTab({ detail }: { detail: ModelDetail }) {
   const { scores } = detail.row;
   const own = scores.own_test_preferred;
+  // Most leaderboards have no effort setting; a column of dashes says nothing.
+  const withEffort = detail.metrics.some((metric) => metric.effort);
   return (
     <Stack gap="md">
       <SimpleGrid cols={{ base: 2, sm: 5 }} spacing="sm">
         <ScoreCard
           label="Composite"
           value={scores.composite}
-          hint={`${scores.source_count} sources`}
+          hint={sourcesLabel(scores.source_count)}
           mark={own && <OwnTestMark label={OWN_TEST_COMPOSITE_NOTE} size={16} />}
         />
         <ScoreCard label="Intelligence" value={scores.intelligence} />
@@ -273,16 +413,17 @@ function ScoresTab({ detail }: { detail: ModelDetail }) {
         <EmptyState message="No benchmark results matched this model." />
       ) : (
         <Card withBorder padding="md">
-          <Table.ScrollContainer minWidth={640}>
+          <Table.ScrollContainer minWidth={720}>
             <Table verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Source</Table.Th>
                   <Table.Th>Metric</Table.Th>
+                  <Table.Th>Dimension</Table.Th>
                   <Table.Th>Value</Table.Th>
                   <Table.Th>Percentile</Table.Th>
-                  <Table.Th>Effort</Table.Th>
-                  <Table.Th>As of</Table.Th>
+                  {withEffort && <Table.Th>Effort</Table.Th>}
+                  <Table.Th style={{ whiteSpace: 'nowrap' }}>As of</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
@@ -293,19 +434,25 @@ function ScoresTab({ detail }: { detail: ModelDetail }) {
                       <Text size="sm">{metric.source_name}</Text>
                     </Table.Td>
                     <Table.Td>
-                      <Group gap={6} wrap="nowrap">
-                        <Text size="sm">{metric.label}</Text>
-                        <Badge size="xs" variant="light" color={DIMENSION_COLORS[metric.dimension] ?? 'gray'}>
-                          {metric.dimension}
-                        </Badge>
-                      </Group>
+                      <Text size="sm">{metric.label}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Badge
+                        size="xs"
+                        variant="light"
+                        color={DIMENSION_COLORS[metric.dimension] ?? 'gray'}
+                        style={{ overflow: 'visible' }}
+                        styles={{ label: { overflow: 'visible' } }}
+                      >
+                        {metric.dimension}
+                      </Badge>
                     </Table.Td>
                     <Table.Td>{Number(metric.value.toFixed(2)).toLocaleString()}</Table.Td>
                     <Table.Td>
                       <ScoreNumber value={metric.percentile} />
                     </Table.Td>
-                    <Table.Td>{metric.effort || DASH}</Table.Td>
-                    <Table.Td>{dateOnly(metric.as_of)}</Table.Td>
+                    {withEffort && <Table.Td>{metric.effort || DASH}</Table.Td>}
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{dateOnly(metric.as_of)}</Table.Td>
                     <Table.Td>
                       {metric.url && (
                         <Anchor href={metric.url} target="_blank" rel="noreferrer" aria-label="Open the leaderboard">
@@ -565,7 +712,7 @@ export function TestsTab({ detail }: { detail: ModelDetail }) {
         </SimpleGrid>
       )}
       {detail.tests.length === 0 ? (
-        <EmptyState message="Vibonomics hasn't tested this model yet. Select it on the Models page and use Test selected." />
+        <EmptyState message="Vibonomics hasn't tested this model yet. Select it on the Models page and choose Test." />
       ) : (
         <Card withBorder padding="md">
           <Table.ScrollContainer minWidth={560}>
@@ -600,16 +747,16 @@ export function TestsTab({ detail }: { detail: ModelDetail }) {
                     </Table.Td>
                     <Table.Td maw={280}>
                       {test.judge_notes ? (
-                        <Tooltip label={test.judge_notes} multiline maw={400}>
+                        <Tip label={test.judge_notes} maw={400} style={{ display: 'flex' }}>
                           <Text size="xs" lineClamp={2}>
                             {test.judge_notes}
                           </Text>
-                        </Tooltip>
+                        </Tip>
                       ) : (
                         DASH
                       )}
                     </Table.Td>
-                    <Table.Td>{relativeTime(test.created_at)}</Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{relativeTime(test.created_at)}</Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -625,11 +772,17 @@ export function TestsTab({ detail }: { detail: ModelDetail }) {
 export function ModelDetailsModal({
   modelId,
   profile,
+  rankedModels,
+  freeModelCost,
   onChangeModel,
   onClose,
 }: {
   modelId: number | null;
   profile: UsageProfile | undefined;
+  /** The table's rows, ranked: the strip shows the same value index and $/task as the row that was clicked. */
+  rankedModels?: EnrichedModel[];
+  /** The stand-in price for free models (Settings › Scoring), for an offer the table is not showing. */
+  freeModelCost?: number;
   onChangeModel: (id: number) => void;
   onClose: () => void;
 }) {
@@ -642,9 +795,30 @@ export function ModelDetailsModal({
   // Closing clears the id, which disables the query and empties it. The modal fades out for a moment, so it keeps
   // the last model's content until it is gone rather than flashing "Loading…".
   const data = modelId === null ? lastData : detail.data;
+  const model = useMemo(() => {
+    if (data === undefined || profile === undefined) {
+      return null;
+    }
+    const ranked = rankedModels?.find((entry) => entry.row.id === data.row.id);
+    if (ranked !== undefined) {
+      return ranked;
+    }
+    // Another provider's offer, opened from the Providers tab, may be filtered out of the table: work its figures
+    // out the same way, without an index, which only means something among the rows shown.
+    const [own] = enrichModels([data.row], profile, { freeModelCost });
+    return { ...own, valueIndex: null };
+  }, [data, profile, rankedModels, freeModelCost]);
 
   return (
-    <Modal opened={modelId !== null} onClose={onClose} title={data?.row.name ?? 'Model'} size="xl" fullScreen={mobile}>
+    <Modal
+      opened={modelId !== null}
+      onClose={onClose}
+      title={data?.row.name ?? 'Model'}
+      size="70rem"
+      fullScreen={mobile}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+      styles={{ title: { fontWeight: 700, fontSize: 'var(--mantine-font-size-lg)' } }}
+    >
       {modelId !== null && detail.isPending && <LoadingState />}
       {detail.isError && <ErrorState message={detail.error.message} />}
       {data && (
@@ -672,7 +846,7 @@ export function ModelDetailsModal({
               <Tabs.Tab value="config">Config</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="overview" pt="md">
-              <OverviewTab detail={data} profile={profile} />
+              <OverviewTab detail={data} model={model} profile={profile} />
             </Tabs.Panel>
             <Tabs.Panel value="scores" pt="md">
               <ScoresTab detail={data} />

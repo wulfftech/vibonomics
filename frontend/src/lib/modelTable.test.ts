@@ -4,12 +4,17 @@ import {
   DEFAULT_FILTERS,
   applicableFilters,
   buildDisplayRows,
-  effectiveSort,
+  describeSort,
   enrichModels,
+  estimateRunCost,
+  nextSort,
   filterModels,
   foldOpenCodeOffers,
   hasOpenCodeKey,
   sanitizeFilters,
+  migrateStoredFilters,
+  MODEL_FILTERS_KEY,
+  OLD_MODEL_FILTERS_KEY,
   sortModels,
   visibleModels,
   type ModelFilters,
@@ -305,13 +310,36 @@ describe('sorting', () => {
     expect(sorted.map((m) => m.row.name)).toEqual(['Alpha', 'Bravo', 'Charlie']);
   });
 
-  it('lets the Best value chip override the column sort', () => {
-    expect(effectiveSort(filters({ chips: ['best'], sort: { key: 'name', dir: 'asc' } }))).toEqual({
-      key: 'value',
-      dir: 'desc',
+  it('starts on value, best first', () => {
+    expect(DEFAULT_FILTERS.sort).toEqual({ key: 'value', dir: 'desc' });
+    expect(sortModels(enriched, DEFAULT_FILTERS.sort)[0].row.name).toBe('Bravo');
+    expect(describeSort(DEFAULT_FILTERS.sort, 'Agentic coding')).toBe('best value first for Agentic coding');
+  });
+
+  it('flips a column on a second click and starts a new one at its own default', () => {
+    expect(nextSort({ key: 'value', dir: 'desc' }, 'value')).toEqual({ key: 'value', dir: 'asc' });
+    expect(nextSort({ key: 'value', dir: 'desc' }, 'blended')).toEqual({ key: 'blended', dir: 'asc' });
+    // Only the sorts that depend on the usage profile name it.
+    expect(describeSort({ key: 'name', dir: 'asc' }, 'Agentic')).toBe('A to Z by name');
+  });
+
+  it('turns a stored Best value chip into the value sort and the Scored filter', () => {
+    const old = { ...DEFAULT_FILTERS, chips: ['best', 'free'], sort: { key: 'name', dir: 'asc' } };
+    const repaired = sanitizeFilters(old as unknown as ModelFilters);
+    expect(repaired.chips).toEqual(['free', 'scored']);
+    expect(repaired.sort).toEqual({ key: 'value', dir: 'desc' });
+  });
+});
+
+describe('estimateRunCost', () => {
+  it('adds each model per task and the judge per answer, and counts what has no price', () => {
+    // 3 tasks: models 3 × (0.10 + 0) and the judge 0.02 for each of 3 tasks × 3 models.
+    expect(estimateRunCost([0.1, 0, null], 0.02, 3)).toEqual({
+      total: expect.closeTo(0.3 + 0.18, 10) as number,
+      unpriced: 1,
+      judgePriced: true,
     });
-    const sorted = sortModels(enriched, effectiveSort(filters({ chips: ['best'] })));
-    expect(sorted[0].row.name).toBe('Bravo');
+    expect(estimateRunCost([0.1], null, 2)).toEqual({ total: 0.2, unpriced: 0, judgePriced: false });
   });
 });
 
@@ -434,6 +462,11 @@ describe('applicableFilters', () => {
   });
 });
 
+/** The sort saved under the current key. */
+function savedSort(storage: Storage): unknown {
+  return (JSON.parse(storage.getItem(MODEL_FILTERS_KEY) ?? '{}') as Partial<ModelFilters>).sort;
+}
+
 describe('sanitizeFilters', () => {
   it('keeps a saved Hide OpenCode-only and falls back to off for anything else', () => {
     expect(sanitizeFilters({ ...DEFAULT_FILTERS, hideRestricted: true }).hideRestricted).toBe(true);
@@ -442,5 +475,31 @@ describe('sanitizeFilters', () => {
     expect(sanitizeFilters(old as ModelFilters).hideRestricted).toBe(false);
     const garbled = { ...DEFAULT_FILTERS, hideRestricted: 'yes' } as unknown as ModelFilters;
     expect(sanitizeFilters(garbled).hideRestricted).toBe(false);
+  });
+
+  it('moves filters saved under the old key, turning the old default score sort into value first', () => {
+    const storage = window.localStorage;
+    storage.clear();
+    storage.setItem(OLD_MODEL_FILTERS_KEY, JSON.stringify({ ...DEFAULT_FILTERS, sort: { key: 'score', dir: 'desc' } }));
+    migrateStoredFilters(storage);
+    expect(storage.getItem(OLD_MODEL_FILTERS_KEY)).toBeNull();
+    expect(savedSort(storage)).toEqual({ key: 'value', dir: 'desc' });
+    storage.clear();
+  });
+
+  it('keeps any other old sort, and never overwrites filters already under the new key', () => {
+    const storage = window.localStorage;
+    storage.clear();
+    storage.setItem(
+      OLD_MODEL_FILTERS_KEY,
+      JSON.stringify({ ...DEFAULT_FILTERS, sort: { key: 'blended', dir: 'asc' } }),
+    );
+    migrateStoredFilters(storage);
+    expect(savedSort(storage)).toEqual({ key: 'blended', dir: 'asc' });
+    storage.setItem(OLD_MODEL_FILTERS_KEY, JSON.stringify({ ...DEFAULT_FILTERS, sort: { key: 'score', dir: 'asc' } }));
+    migrateStoredFilters(storage);
+    expect(savedSort(storage)).toEqual({ key: 'blended', dir: 'asc' });
+    expect(storage.getItem(OLD_MODEL_FILTERS_KEY)).toBeNull();
+    storage.clear();
   });
 });

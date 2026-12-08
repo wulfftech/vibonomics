@@ -1,10 +1,12 @@
 import { MantineProvider } from '@mantine/core';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ModelRow, UsageProfile } from '../../api/types';
 import { enrichModels, type DisplayRow } from '../../lib/modelTable';
 import { ModelTable } from './ModelTable';
 import { OWN_TEST_COMPOSITE_NOTE, OWN_TEST_NOTE } from './cells';
+import { COLUMNS } from './columns';
 
 // jsdom has no layout, so the virtualiser would show no rows; this one shows them all.
 vi.mock('@tanstack/react-virtual', () => ({
@@ -13,7 +15,21 @@ vi.mock('@tanstack/react-virtual', () => ({
       Array.from({ length: count }, (_, index) => ({ index, key: index, start: index * 45, end: (index + 1) * 45 })),
     getTotalSize: () => count * 45,
     measureElement: () => undefined,
+    scrollToIndex: () => undefined,
   }),
+}));
+
+const copied: string[] = [];
+vi.mock('../../lib/clipboard', () => ({
+  copyText: (text: string) => {
+    copied.push(text);
+    return Promise.resolve(true);
+  },
+  useCopyText: () => ({ copied: false, failed: false, copy: () => Promise.resolve() }),
+}));
+const shown: string[] = [];
+vi.mock('@mantine/notifications', () => ({
+  notifications: { show: ({ message }: { message: string }) => shown.push(message) },
 }));
 
 const profile: UsageProfile = {
@@ -78,6 +94,8 @@ function renderTable() {
     <MantineProvider>
       <ModelTable
         rows={rows}
+        measureModels={models}
+        visible={COLUMNS.map((column) => column.id)}
         profile={profile}
         sort={{ key: 'score', dir: 'desc' }}
         onSort={() => undefined}
@@ -121,8 +139,92 @@ describe('ModelTable own-test marker', () => {
     renderTable();
     const cells = (name: string) => within(modelRow(name)).getAllByRole('cell');
     expect(cells('Own')).toHaveLength(cells('Blend').length);
-    const coding = cells('Own')[9];
+    const coding = cells('Own')[COLUMNS.findIndex((column) => column.id === 'coding')];
     expect(coding).toHaveTextContent('60');
     expect(within(coding).getByRole('img', { name: OWN_TEST_NOTE })).toBeInTheDocument();
+  });
+});
+
+describe('ModelTable keyboard', () => {
+  beforeAll(() => {
+    Element.prototype.scrollTo = () => undefined;
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+
+  function renderWith(handlers: { onToggle: (id: number) => void; onOpen: (id: number) => void }) {
+    const models = enrichModels([row(1, 'Own', true), row(2, 'Blend', false), row(3, 'Third', false)], profile);
+    const rows: DisplayRow[] = models.map((model) => ({ kind: 'model', key: `r${model.row.id}`, model }));
+    return render(
+      <MantineProvider>
+        <ModelTable
+          rows={rows}
+          measureModels={models}
+          visible={['model', 'value']}
+          profile={profile}
+          sort={{ key: 'value', dir: 'desc' }}
+          onSort={() => undefined}
+          selected={new Set()}
+          headerChecked={false}
+          headerIndeterminate={false}
+          headerDisabled={false}
+          onToggleAll={() => undefined}
+          onToggleGroup={() => undefined}
+          handlers={{ ...handlers, onConfig: () => undefined }}
+          emptyMessage="No models"
+          describedBy="count"
+        />
+      </MantineProvider>,
+    );
+  }
+
+  it('is one tab stop, and says how many rows it has', () => {
+    renderWith({ onToggle: () => undefined, onOpen: () => undefined });
+    const body = screen.getAllByRole('rowgroup')[1];
+    const stops = [...body.querySelectorAll('[tabindex="0"]')];
+    expect(stops).toEqual([modelRow('Own')]);
+    const table = screen.getByRole('table', { name: 'Models' });
+    expect(table).toHaveAttribute('aria-rowcount', '4');
+    expect(table).toHaveAttribute('aria-describedby', 'count');
+    expect(modelRow('Blend')).toHaveAttribute('aria-rowindex', '3');
+  });
+
+  it('moves between rows with the arrows, j and k, Home and End, and opens, selects and copies the focused one', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onToggle = vi.fn();
+    renderWith({ onToggle, onOpen });
+    modelRow('Own').focus();
+    await user.keyboard('{ArrowDown}');
+    expect(modelRow('Blend')).toHaveFocus();
+    expect(modelRow('Blend')).toHaveAttribute('tabindex', '0');
+    expect(modelRow('Own')).toHaveAttribute('tabindex', '-1');
+    await user.keyboard('j');
+    expect(modelRow('Third')).toHaveFocus();
+    await user.keyboard('k');
+    expect(modelRow('Blend')).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(modelRow('Third')).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(modelRow('Own')).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(1);
+    await user.keyboard(' ');
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith(1);
+    await user.keyboard('c');
+    expect(copied).toEqual(['acme/own']);
+    expect(shown).toEqual(['Copied acme/own']);
+  });
+
+  it('steps into the row with ArrowRight and back out with Escape', async () => {
+    const user = userEvent.setup();
+    renderWith({ onToggle: () => undefined, onOpen: () => undefined });
+    modelRow('Own').focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('checkbox', { name: 'Select Own (OpenRouter)' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getAllByRole('button', { name: /^Copy model ID/ })[0]).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(modelRow('Own')).toHaveFocus();
   });
 });

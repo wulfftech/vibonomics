@@ -98,8 +98,11 @@ export function PresetForm({
           />
         </SimpleGrid>
 
-        <Title order={5}>How the models are chosen</Title>
-        <SimpleGrid type="container" cols={THREE_COLUMNS} spacing="md">
+        <Title order={3} size="h5">
+          How the models are chosen
+        </Title>
+        {/* Inputs line up along the bottom of the row however far their descriptions wrap. */}
+        <SimpleGrid type="container" cols={THREE_COLUMNS} spacing="md" style={{ alignItems: 'end' }}>
           <Select
             label="Costed for"
             description="The usage profile that sets the size of a task"
@@ -173,7 +176,7 @@ export function PresetForm({
           />
           <NumberInput
             label="Minimum value"
-            description="Score points per dollar of one task, the figure in the preview. Empty for no limit"
+            description="In score per $ of one task, as in the preview (not the 0 to 100 Value index). 1,000 is a score of 50 at $0.05 a task. Empty for no limit"
             placeholder="No limit"
             min={0}
             step={100}
@@ -224,7 +227,9 @@ export function PresetForm({
           />
         </Stack>
 
-        <Title order={5}>Routing</Title>
+        <Title order={3} size="h5">
+          Routing
+        </Title>
         <SimpleGrid type="container" cols={TWO_COLUMNS} spacing="md">
           <Select
             label="Routing"
@@ -246,7 +251,9 @@ export function PresetForm({
           )}
         </SimpleGrid>
 
-        <Title order={5}>Blocklists</Title>
+        <Title order={3} size="h5">
+          Blocklists
+        </Title>
         <SimpleGrid type="container" cols={TWO_COLUMNS} spacing="md">
           <BlocklistField
             label="Blocked models for this preset"
@@ -264,7 +271,9 @@ export function PresetForm({
           />
         </SimpleGrid>
 
-        <Title order={5}>Unattended updates</Title>
+        <Title order={3} size="h5">
+          Unattended updates
+        </Title>
         <Group align="flex-end" gap="xl">
           <Switch
             label="Update the preset on a schedule"

@@ -41,18 +41,29 @@ export function PresetInspector({
       <Card withBorder padding="md">
         <Stack gap="md">
           <Group justify="space-between" align="flex-start">
-            <Title order={5}>On OpenRouter now</Title>
+            <Title order={3} size="h5">
+              On OpenRouter now
+            </Title>
             <Group gap="xs">
               <Button variant="default" loading={inspect.isFetching} onClick={() => void inspect.refetch()}>
                 Refresh
               </Button>
-              {madeHere && onManageAgain !== null && <Button onClick={onManageAgain}>Manage again</Button>}
-              {!madeHere && <Button onClick={onAdopt}>Adopt…</Button>}
+              {madeHere && onManageAgain !== null && (
+                <Button variant="light" onClick={onManageAgain}>
+                  Manage again
+                </Button>
+              )}
+              {!madeHere && (
+                <Button variant="light" onClick={onAdopt}>
+                  Adopt…
+                </Button>
+              )}
             </Group>
           </Group>
           {inspect.isError && (
             <Alert color="yellow" variant="light" py="xs">
-              Could not read this preset from OpenRouter: {inspect.error.message} What is shown is from the last sync.
+              Could not read this preset from OpenRouter: {inspect.error.message} What is shown is from the last sync;
+              press Refresh to try again.
             </Alert>
           )}
           <Stack gap={2}>
