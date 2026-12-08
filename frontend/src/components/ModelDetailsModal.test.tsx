@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelDetail, ModelRow, UsageProfile } from '../api/types';
 import { money } from '../lib/format';
 import { enrichModels } from '../lib/modelTable';
+import { gradedHint } from '../lib/modelText';
 import { tone } from '../lib/tone';
 import { FreeTerms, ModelDetailsModal, ScoreCard, TestsTab } from './ModelDetailsModal';
 import { OWN_TEST_COMPOSITE_NOTE, OWN_TEST_NOTE } from './models/cells';
@@ -323,5 +324,13 @@ describe('ModelDetailsModal, the answer strip', () => {
     expect(screen.getByText(`estimate from token profile: ${money(0.24)}`)).toBeInTheDocument();
     expect(screen.getByText('composite of 3 sources')).toBeInTheDocument();
     expect(screen.getByText('Value index')).toBeInTheDocument();
+  });
+});
+
+describe('gradedHint', () => {
+  it('says how many tasks were graded out of those tried when some errored', () => {
+    expect(gradedHint(5, 6)).toBe('5 of 11 graded');
+    expect(gradedHint(5, 0)).toBe('5 tasks');
+    expect(gradedHint(5)).toBe('5 tasks');
   });
 });

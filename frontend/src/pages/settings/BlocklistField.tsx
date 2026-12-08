@@ -8,13 +8,11 @@ import { cleanPatterns } from '../../lib/presets';
 export function BlocklistField({
   label,
   description,
-  placeholder,
   value,
   onChange,
 }: {
   label: string;
   description: string;
-  placeholder: string;
   value: string[];
   onChange: (patterns: string[]) => void;
 }) {
@@ -22,7 +20,8 @@ export function BlocklistField({
     <TagsInput
       label={label}
       description={description}
-      placeholder={value.length === 0 ? placeholder : undefined}
+      // A state, not an example: an example pattern here read as a saved one. The description carries the examples.
+      placeholder={value.length === 0 ? 'None blocked' : undefined}
       value={value}
       onChange={(next) => onChange(cleanPatterns(next))}
       clearable

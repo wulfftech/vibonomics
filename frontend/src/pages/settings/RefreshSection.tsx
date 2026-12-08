@@ -1,10 +1,15 @@
 import { Card, NumberInput, SimpleGrid, Stack, Switch, Text, Title } from '@mantine/core';
+import { useProviders } from '../../api/providers';
 import { ErrorState, LoadingState } from '../../components/DataState';
 import { SaveBar } from './SaveBar';
 import { toNumber, useSettingsDraft } from './useSettingsDraft';
 
 export function RefreshSection() {
   const { query, value, update, dirty, changes, submit, saving, reset } = useSettingsDraft(['refresh']);
+  const providers = useProviders();
+  // Said only while it is true: no enabled OpenRouter provider has the management key the spend pull needs.
+  const noSpendKey =
+    providers.data !== undefined && !providers.data.some((p) => p.enabled && p.type === 'openrouter' && p.mgmt_key_set);
 
   if (query.isPending) {
     return <LoadingState />;
@@ -73,7 +78,9 @@ export function RefreshSection() {
             />
             <NumberInput
               label="Spend history"
-              description="Hours between pulls"
+              description={
+                noSpendKey ? 'Hours between pulls. Needs an OpenRouter management key' : 'Hours between pulls'
+              }
               min={0}
               step={1}
               decimalScale={2}
@@ -82,9 +89,6 @@ export function RefreshSection() {
               onChange={(next) => setRefresh({ usage_interval_hours: toNumber(next) })}
             />
           </SimpleGrid>
-          <Text size="xs" c="dimmed" mt={-8}>
-            Spend history needs an OpenRouter management key.
-          </Text>
           <Switch
             label="Refresh on startup"
             description="Fetch everything a few seconds after Vibonomics starts"

@@ -98,8 +98,8 @@ class ArtificialAnalysisSource(BenchmarkSource):
         id="artificial-analysis",
         name="Artificial Analysis",
         homepage="https://artificialanalysis.ai",
-        description="Artificial Analysis Intelligence, Coding and Agentic indices straight from the AA data API "
-        "(free key, 1,000 requests/day). Overlaps with 'Artificial Analysis (via OpenRouter)'; enable one.",
+        description="AA Intelligence, Coding and Agentic indices from the AA API (free key). Overlaps the "
+        "OpenRouter copy; enable one.",
         license="Artificial Analysis terms of use",
         attribution="Data: Artificial Analysis (artificialanalysis.ai)",
         default_enabled=False,

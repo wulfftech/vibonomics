@@ -329,15 +329,16 @@ const GroupTr = memo(function GroupTr({
       bg="var(--mantine-color-default-hover)"
     >
       <Table.Td colSpan={span} py={6}>
-        {/* Pinned like the Model column, so the group's name stays in view while the columns scroll sideways. */}
-        <div style={{ position: 'sticky', left: 10, display: 'inline-block' }}>
+        {/* Pinned like the Model column, so the group's name stays in view while the columns scroll sideways. The cell
+            spans the whole scrolling table, so the cap on the width is what lets the stats wrap on a phone. */}
+        <div style={{ position: 'sticky', left: 10, display: 'inline-block', maxWidth: 'calc(100vw - 48px)' }}>
           <UnstyledButton
             tabIndex={-1}
             onClick={() => onToggle(group.key)}
             aria-expanded={!group.collapsed}
             aria-label={`${group.collapsed ? 'Expand' : 'Collapse'} ${group.label}`}
           >
-            <Group gap="xs" wrap="nowrap">
+            <Group gap="xs" wrap="wrap" style={{ rowGap: 0 }}>
               {group.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
               {group.colorType && <ProviderDot type={group.colorType} size={10} />}
               <Text size="sm" fw={600}>

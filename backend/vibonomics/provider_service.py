@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy import select
@@ -94,3 +95,13 @@ def seed_providers(session: Session) -> None:
             continue
         if (first_run and cls.spec.default_enabled) or env_value(cls.spec.env_key):
             session.add(ProviderConfig(type=ptype, name=cls.spec.name, enabled=True, options={}))
+
+
+def provider_api_key(providers: Iterable[ProviderConfig], provider_type: str) -> str | None:
+    """The API key of the first enabled provider of this type that has one, for a benchmark source to borrow."""
+    for cfg in providers:
+        if cfg.enabled and cfg.type == provider_type:
+            key = resolve(cfg).api_key
+            if key:
+                return key
+    return None

@@ -389,7 +389,7 @@ def models_value(body: ValueRequest, session: Session = Depends(get_session)) ->
             Model.provider_config_id.in_(pids), Model.active.is_(True), Model.is_free.is_(False)
         )
         for m in session.scalars(query):
-            if m.id in named:
+            if m.id in named or m.generates_media:
                 continue
             entry = scored(ValueModelRef(provider=by_id[m.provider_config_id].type, model=m.model_id), m, len(entries))
             _judge(entry, body.dimension, floor, body.include_client_restricted)

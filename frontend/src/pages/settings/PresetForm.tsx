@@ -192,20 +192,19 @@ export function PresetForm({
             onChange={(next) => onChange({ prefer_own_tests: next === 'follow' ? null : next === 'prefer' })}
           />
         </SimpleGrid>
-        <Group gap="xl">
-          <Switch
-            label="Needs tool calling"
-            checked={item.require_tool_call}
-            onChange={(event) => onChange({ require_tool_call: event.currentTarget.checked })}
-          />
-          <Switch
-            label="Allow free models"
-            description="Free models share 1 daily request cap per account."
-            checked={item.include_free}
-            onChange={(event) => onChange({ include_free: event.currentTarget.checked })}
-          />
-        </Group>
-        <Stack gap="xs" pl="md">
+        <Switch
+          label="Needs tool calling"
+          checked={item.require_tool_call}
+          onChange={(event) => onChange({ require_tool_call: event.currentTarget.checked })}
+        />
+        <Switch
+          label="Allow free models"
+          description="Free models share 1 daily request cap per account."
+          checked={item.include_free}
+          onChange={(event) => onChange({ include_free: event.currentTarget.checked })}
+        />
+        {/* Indented to the parent switch's label, so the two read as its options. */}
+        <Stack gap="xs" pl={50} mt={-4}>
           <Switch
             label="Keep a paid model as the last fallback"
             description={
@@ -257,14 +256,12 @@ export function PresetForm({
           <BlocklistField
             label="Blocked models for this preset"
             description="Patterns such as openai/* or *:free. Added to the global lists"
-            placeholder="openai/*"
             value={item.blocked_models ?? []}
             onChange={(blocked_models) => onChange({ blocked_models })}
           />
           <BlocklistField
             label="Blocked providers for this preset"
             description="Patterns such as deepinfra. Added to the global lists"
-            placeholder="deepinfra"
             value={item.blocked_providers ?? []}
             onChange={(blocked_providers) => onChange({ blocked_providers })}
           />

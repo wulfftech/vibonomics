@@ -94,7 +94,7 @@ const rows = [
       own_test_preferred: false,
       source_count: 1,
     },
-    test: { score: 55, tasks: 5, runs: 1, last_run_at: null, tokens_per_task: 1000, cost_per_task: 0.01 },
+    test: { score: 55, tasks: 5, errors: 0, runs: 1, last_run_at: null, tokens_per_task: 1000, cost_per_task: 0.01 },
     reported_cost_per_task: 0.02,
   }),
   row({

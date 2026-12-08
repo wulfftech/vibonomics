@@ -109,11 +109,12 @@ export function ModelFiltersBar({
     <TextInput
       ref={searchRef}
       label="Search"
-      placeholder="Name, id, provider, creator"
+      placeholder={phone ? 'Name, id, provider' : 'Name, id, provider, creator'}
       leftSection={<Search size={14} />}
       rightSection={phone ? undefined : <Kbd size="xs">/</Kbd>}
       aria-keyshortcuts="/"
-      w={phone ? '100%' : 220}
+      // Wide enough for the whole placeholder beside the / hint, which cut it at "creat" at 220.
+      w={phone ? '100%' : 250}
       value={filters.search}
       onChange={(event) => {
         const value = event.currentTarget.value;
@@ -128,7 +129,8 @@ export function ModelFiltersBar({
         label="Providers"
         placeholder={filters.providers.length === 0 ? 'All' : undefined}
         data={providers}
-        w={full(220)}
+        // At 220 one picked provider pushed the search line under its pill, so the box stood taller than its row.
+        w={full(280)}
         clearable
         searchable
         value={filters.providers}

@@ -23,7 +23,7 @@ from .catalog.modelsdev import ModelsDevCatalog, load_catalog
 from .db import session_scope
 from .http import FetchError
 from .orm import Balance, BenchmarkScore, Model, ModelAlias, PriceHistory, ProviderConfig, RefreshRun
-from .provider_service import build_adapter, resolve
+from .provider_service import build_adapter, provider_api_key, resolve
 from .providers.base import BalanceInfo, FetchContext, ModelOffer
 from .scoring import source_in_use
 from .settings_store import AppSettings, load_settings
@@ -475,6 +475,8 @@ async def _refresh_benchmarks(run_id: int) -> dict[str, Any]:
         if not source_in_use(settings, source_id, cls.spec):
             return
         key = settings.benchmark_key(source_id)
+        if not key and cls.spec.provider_key_type:
+            key = provider_api_key(_providers, cls.spec.provider_key_type)
         if cls.spec.requires_key and not key:
             return
         source = cls(BenchContext(catalog=catalog, settings=settings, api_key=key))

@@ -13,6 +13,7 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core';
+import { keyLabel } from '../lib/usageKeys';
 import { KeyRound, Plus } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import { useState, type ReactNode } from 'react';
@@ -196,7 +197,10 @@ export function UsagePage() {
             label="API key"
             w={220}
             allowDeselect={false}
-            data={[{ value: 'all', label: 'All keys' }, ...data.keys.map((k) => ({ value: k.hash, label: k.name }))]}
+            data={[
+              { value: 'all', label: 'All keys' },
+              ...data.keys.map((k) => ({ value: k.hash, label: keyLabel(data.keys, k) })),
+            ]}
             value={key ?? 'all'}
             onChange={(next) => setKey(next === null || next === 'all' ? null : next)}
           />
@@ -241,7 +245,7 @@ export function UsagePage() {
   const providerRows: BreakdownRow[] = data.upstreams.map((u) => ({ id: u.name, name: u.name, bucket: u }));
   const keyRows: BreakdownRow[] = data.keys.map((k) => ({
     id: k.hash,
-    name: k.name,
+    name: keyLabel(data.keys, k),
     note: k.disabled ? 'Disabled' : k.last_used_at ? `Last used ${relativeTime(k.last_used_at)}` : 'Never used',
     bucket: k,
     onPick: () => setKey(k.hash),
@@ -318,7 +322,7 @@ export function UsagePage() {
 
       <BreakdownTable
         title="By model"
-        description="Top models by spend; the rest in one row."
+        description="Largest spend first."
         nameHeader="Model"
         rows={modelRows}
         total={t.cost}

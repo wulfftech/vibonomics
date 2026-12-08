@@ -135,3 +135,8 @@ export function sourcesLabel(count: number): string {
 export function valuePoints(value: number): string {
   return value >= 100 ? Math.round(value).toLocaleString() : value.toFixed(1);
 }
+
+/** "5 tasks", or "5 of 11 graded" when some calls errored (rate limits, refused calls) and got no grade. */
+export function gradedHint(tasks: number, errors = 0): string {
+  return errors > 0 ? `${tasks} of ${tasks + errors} graded` : `${tasks} tasks`;
+}

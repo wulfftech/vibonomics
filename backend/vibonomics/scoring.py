@@ -4,9 +4,11 @@ Every third-party metric is converted to a percentile within its own leaderboard
 100 = best), which makes Elo ratings, pass rates and indices comparable. A dimension score
 (intelligence / coding / agentic) is the weighted mean of the percentiles available for that
 model; the composite is the weighted mean of the available dimensions. Vibonomics test scores
-(already 0-100) feed the coding and agentic dimensions with ``own_tests_weight``. With
-``prefer_own_tests``, a model with at least ``prefer_own_tests_min_tasks`` graded task results takes its own
-test score as its coding and agentic score outright; intelligence stays third-party only.
+(already 0-100) feed the coding dimension, and the agentic tasks alone feed the agentic one, with
+``own_tests_weight``. An own score counts only with at least ``prefer_own_tests_min_tasks`` graded results behind it,
+and only when the model's calls got through: a model whose errors (rate limits, refused calls) outnumber its graded
+results was not really tested. With ``prefer_own_tests`` a qualifying own score replaces the third-party percentiles
+of its dimension outright; intelligence stays third-party only.
 
 Blended prices and value scores depend on the usage profile the operator picks in the UI, so they
 are computed client-side from the raw prices and the composite returned here. A program that can't run the
@@ -33,6 +35,10 @@ DIMENSIONS = ("intelligence", "coding", "agentic")
 # Result statuses that carry a real grade. The others ("error": the model call failed, "ungraded": no test
 # result and no judge score, "skipped") store a placeholder score of 0 and stay out of every average.
 GRADED_STATUSES = ("passed", "partial", "failed")
+
+# Task categories that measure the agentic dimension. The other categories (accuracy, instruction following) feed
+# coding only, so a model never gets an agentic score from tasks that did not test it.
+AGENTIC_CATEGORIES = ("agentic_coding", "tool_use")
 
 
 @dataclass
@@ -61,6 +67,11 @@ class ModelScores:
     own_test: float | None = None
     own_test_tasks: int = 0
     """Graded task results behind ``own_test``, summed over the providers of this model."""
+    own_test_errors: int = 0
+    """Task results that errored (no grade), summed over the providers of this model."""
+    own_test_agentic: float | None = None
+    """The own score over the agentic tasks alone, which is what feeds the agentic dimension."""
+    own_test_agentic_tasks: int = 0
     own_test_preferred: bool = False
     """Whether coding and agentic are the own test score itself rather than a blend with third-party percentiles."""
     source_count: int = 0
@@ -118,6 +129,28 @@ def own_test_scores(session: Session) -> dict[tuple[int, str], dict[str, Any]]:
         .where(EvalRun.status == "done", EvalResult.status.in_(GRADED_STATUSES))
         .group_by(EvalResult.provider_config_id, EvalResult.model_id)
     ).all()
+    agentic = {
+        (pid, mid): (avg, n)
+        for pid, mid, avg, n in session.execute(
+            select(EvalResult.provider_config_id, EvalResult.model_id, func.avg(EvalResult.score), func.count())
+            .join(EvalRun, EvalRun.id == EvalResult.run_id)
+            .where(
+                EvalRun.status == "done",
+                EvalResult.status.in_(GRADED_STATUSES),
+                EvalResult.category.in_(AGENTIC_CATEGORIES),
+            )
+            .group_by(EvalResult.provider_config_id, EvalResult.model_id)
+        ).all()
+    }
+    errors = {
+        (pid, mid): n
+        for pid, mid, n in session.execute(
+            select(EvalResult.provider_config_id, EvalResult.model_id, func.count())
+            .join(EvalRun, EvalRun.id == EvalResult.run_id)
+            .where(EvalRun.status == "done", EvalResult.status == "error")
+            .group_by(EvalResult.provider_config_id, EvalResult.model_id)
+        ).all()
+    }
     result: dict[tuple[int, str], dict[str, Any]] = {}
     for pid, mid, cid, avg, n, last, tokens, cost, runs in rows:
         result[(pid, mid)] = {
@@ -128,6 +161,9 @@ def own_test_scores(session: Session) -> dict[tuple[int, str], dict[str, Any]]:
             "tokens_per_task": round(float(tokens)) if tokens is not None else None,
             "cost_per_task": round(float(cost), 5) if cost is not None else None,
             "canonical_id": cid,
+            "errors": errors.get((pid, mid), 0),
+            "agentic_score": round(float(agentic[(pid, mid)][0]), 1) if (pid, mid) in agentic else None,
+            "agentic_tasks": agentic[(pid, mid)][1] if (pid, mid) in agentic else 0,
         }
     return result
 
@@ -207,27 +243,39 @@ def compute_scores(
     prefer = settings.scoring.prefer_own_tests if prefer_own_tests is None else prefer_own_tests
 
     # Own tests, aggregated per canonical model across providers: (average score, graded tasks) per provider row.
-    own_by_canonical: dict[str, list[tuple[float, int]]] = defaultdict(list)
+    own_by_canonical: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for (pid, mid), info in (own_tests or {}).items():
         if info.get("score") is not None:
-            own_by_canonical[score_key(info.get("canonical_id"), pid, mid)].append(
-                (info["score"], int(info.get("tasks") or 0))
-            )
+            own_by_canonical[score_key(info.get("canonical_id"), pid, mid)].append(info)
+    min_tasks = settings.scoring.prefer_own_tests_min_tasks
+    w = settings.scoring.own_tests_weight
     for cid, rows in own_by_canonical.items():
         ms = scores.setdefault(cid, ModelScores(canonical_id=cid))
-        ms.own_test = round(sum(s for s, _ in rows) / len(rows), 1)
-        ms.own_test_tasks = sum(n for _, n in rows)
-        w = settings.scoring.own_tests_weight
-        if prefer and ms.own_test_tasks >= settings.scoring.prefer_own_tests_min_tasks:
-            # The owner trusts their own tests over the benchmarks for this model: the third-party coding and agentic
-            # percentiles are dropped rather than outweighed, so own_tests_weight plays no part.
-            ms.own_test_preferred = True
-            for dim in ("coding", "agentic"):
-                dims[cid][dim] = [(ms.own_test, 1.0)]
-        elif w > 0:
-            dims[cid]["coding"].append((ms.own_test, w))
-            dims[cid]["agentic"].append((ms.own_test, w))
-        sources_per_model[cid].add("vibonomics")
+        ms.own_test = round(sum(r["score"] for r in rows) / len(rows), 1)
+        ms.own_test_tasks = sum(int(r.get("tasks") or 0) for r in rows)
+        ms.own_test_errors = sum(int(r.get("errors") or 0) for r in rows)
+        agentic_rows = [r for r in rows if r.get("agentic_score") is not None]
+        if agentic_rows:
+            ms.own_test_agentic = round(sum(r["agentic_score"] for r in agentic_rows) / len(agentic_rows), 1)
+            ms.own_test_agentic_tasks = sum(int(r.get("agentic_tasks") or 0) for r in agentic_rows)
+        # The errors decide whether the model was tested at all, so they gate both dimensions alike.
+        reached = ms.own_test_errors <= ms.own_test_tasks
+        per_dim = {
+            "coding": (ms.own_test, ms.own_test_tasks),
+            "agentic": (ms.own_test_agentic, ms.own_test_agentic_tasks),
+        }
+        for dim, (value, tasks) in per_dim.items():
+            if value is None or not reached or tasks < min_tasks or not (prefer or w > 0):
+                continue
+            # A source only when it counts: an own score too thin to count must not make "1 source" look backed.
+            sources_per_model[cid].add("vibonomics")
+            if prefer:
+                # The owner trusts their own tests over the benchmarks: this dimension's third-party percentiles are
+                # dropped rather than outweighed, so own_tests_weight plays no part.
+                ms.own_test_preferred = True
+                dims[cid][dim] = [(value, 1.0)]
+            else:
+                dims[cid][dim].append((value, w))
 
     for cid, ms in scores.items():
         for dim in DIMENSIONS:

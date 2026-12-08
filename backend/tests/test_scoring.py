@@ -183,8 +183,27 @@ def _seed_third_party() -> None:
                 )
 
 
-def _own(canonical: str, score: float, tasks: int, provider: int = PROVIDER_A) -> dict:
-    return {(provider, canonical): {"score": score, "tasks": tasks, "canonical_id": canonical}}
+def _own(
+    canonical: str,
+    score: float,
+    tasks: int,
+    provider: int = PROVIDER_A,
+    *,
+    errors: int = 0,
+    agentic: tuple[float, int] | None = None,
+) -> dict:
+    """An own-test summary; unless told otherwise every graded task was an agentic one, scoring the same."""
+    agentic_score, agentic_tasks = agentic if agentic is not None else (score, tasks)
+    return {
+        (provider, canonical): {
+            "score": score,
+            "tasks": tasks,
+            "errors": errors,
+            "agentic_score": agentic_score if agentic_tasks else None,
+            "agentic_tasks": agentic_tasks,
+            "canonical_id": canonical,
+        }
+    }
 
 
 # "full" has plenty of tasks, "few" is one short of the default minimum, "two-providers" reaches it only by adding up
@@ -221,7 +240,7 @@ def test_without_the_setting_the_own_tests_are_blended_in_as_they_always_were():
     scores = _compute()
     # coding = (50 * 0.75 + 90 * 1) / 1.75, agentic = (70 * 1.5 + 90 * 1) / 2.5, weights 0.3 / 0.35 / 0.35
     assert _numbers(scores, "full") == (80.0, 72.9, 78.0, 76.8)
-    assert _numbers(scores, "few") == (80.0, 72.9, 78.0, 76.8)
+    assert _numbers(scores, "few") == (80.0, 50.0, 70.0, 66.0), "4 graded tasks are one short of counting"
     assert _numbers(scores, "two-providers") == (80.0, 61.4, 70.0, 70.0)
     assert _numbers(scores, "own-only") == (None, 60.0, 60.0, 60.0)
     assert _numbers(scores, "no-tests") == (60.0, 40.0, 20.0, 39.0)
@@ -255,10 +274,10 @@ def test_the_composite_of_a_preferred_model_follows_the_configured_dimension_wei
     assert scores[PREFIX + "full"].composite == 90.0
 
 
-def test_a_model_with_too_few_graded_tasks_is_computed_as_before():
+def test_a_model_with_too_few_graded_tasks_keeps_its_third_party_scores():
     scores = _compute(_preferring())
     few = scores[PREFIX + "few"]
-    assert _numbers(scores, "few") == (80.0, 72.9, 78.0, 76.8)
+    assert _numbers(scores, "few") == (80.0, 50.0, 70.0, 66.0)
     assert few.own_test == 90.0, "its own score is still shown"
     assert few.own_test_preferred is False
 
@@ -317,3 +336,78 @@ def test_a_caller_can_override_the_setting_for_one_call():
     assert _compute(off_by_setting, prefer_own_tests=True)[PREFIX + "few"].own_test_preferred is False
     # and it leaves the settings object alone
     assert off_by_setting.scoring.prefer_own_tests is False and on_by_setting.scoring.prefer_own_tests is True
+
+
+# -- an own score counts only when the model was really tested ----------------------------------------------------
+
+
+def _scores_for(own: dict, settings: AppSettings | None = None) -> dict:
+    _seed_third_party()
+    with session_scope() as session:
+        return compute_scores(session, settings or AppSettings(), own)
+
+
+def test_a_model_whose_calls_mostly_errored_gets_no_own_score():
+    # Particle-1 on 2026-12-07: 5 tasks passed, 6 hit HTTP 429, and the 5 made it the best model on the board.
+    own = _own(PREFIX + "own-only", 100.0, 5, errors=6, agentic=(100.0, 2))
+    scores = _scores_for(own)
+    assert PREFIX + "own-only" in scores and scores[PREFIX + "own-only"].composite is None
+    assert scores[PREFIX + "own-only"].own_test == 100.0, "still shown, so the Tests tab can explain it"
+    assert scores[PREFIX + "own-only"].own_test_errors == 6
+    assert scores[PREFIX + "own-only"].source_count == 0
+    assert _scores_for(own, _preferring())[PREFIX + "own-only"].own_test_preferred is False
+
+
+def test_errors_up_to_the_graded_count_do_not_disqualify():
+    own = _own(PREFIX + "own-only", 60.0, 8, errors=8)
+    assert _numbers(_scores_for(own), "own-only") == (None, 60.0, 60.0, 60.0)
+
+
+def test_the_agentic_dimension_takes_only_the_agentic_tasks():
+    # 10 graded tasks at 90 on average, of which 6 agentic at 50: agentic = (70 * 1.5 + 50) / 2.5.
+    own = _own(PREFIX + "full", 90.0, 10, agentic=(50.0, 6))
+    s = _scores_for(own)[PREFIX + "full"]
+    assert (s.coding, s.agentic) == (72.9, 62.0)
+    assert s.own_test_agentic == 50.0
+
+
+def test_too_few_agentic_tasks_leave_agentic_to_the_benchmarks():
+    own = _own(PREFIX + "full", 90.0, 10, agentic=(100.0, 2))
+    s = _scores_for(own)[PREFIX + "full"]
+    assert (s.coding, s.agentic) == (72.9, 70.0)
+    preferred = _scores_for(own, _preferring())[PREFIX + "full"]
+    assert (preferred.coding, preferred.agentic) == (90.0, 70.0)
+    assert preferred.own_test_preferred is True
+
+
+def test_own_test_scores_counts_errors_and_agentic_tasks_from_the_database():
+    pid, mid = _tested_model(canonical_at_test_time=None, canonical_now="acme/matched-later")
+    with session_scope() as session:
+        # Provider ids are reused once deleted, so results left by the other tests here would join this model's.
+        session.execute(delete(EvalResult).where(EvalResult.provider_config_id == pid))
+        run = EvalRun(status="done", suite="quick")
+        session.add(run)
+        session.flush()
+        for task, category, status, score in (
+            ("a1", "agentic_coding", "passed", 100.0),
+            ("a2", "tool_use", "failed", 0.0),
+            ("e1", "agentic_coding", "error", 0.0),
+            ("e2", "accuracy", "error", 0.0),
+            ("u1", "accuracy", "ungraded", 0.0),
+        ):
+            session.add(
+                EvalResult(
+                    run_id=run.id,
+                    provider_config_id=pid,
+                    model_id=mid,
+                    task_id=task,
+                    category=category,
+                    status=status,
+                    score=score,
+                )
+            )
+    with session_scope() as session:
+        info = own_test_scores(session)[(pid, mid)]
+    assert (info["tasks"], info["errors"]) == (2, 2), "ungraded results are neither graded nor errors"
+    assert (info["agentic_score"], info["agentic_tasks"]) == (50.0, 2)
+    assert info["score"] == 50.0

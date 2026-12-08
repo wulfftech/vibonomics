@@ -97,6 +97,13 @@ class Model(Base):
     open_weights: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     release_date: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    @property
+    def generates_media(self) -> bool:
+        """Whether the model outputs anything besides text: image, audio, music or video generators (Nano Banana,
+        Lyria, GPT Audio). They also list "text", but they are not what Vibonomics ranks, so they stay off the board,
+        out of presets and out of tests. Unknown outputs count as text."""
+        return any(output != "text" for output in self.output_modalities or [])
+
     # Prices in USD per 1M tokens, after any discount.
     price_input: Mapped[float | None] = mapped_column(Float, nullable=True)
     price_output: Mapped[float | None] = mapped_column(Float, nullable=True)

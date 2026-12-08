@@ -331,7 +331,7 @@ def rank(
     best: dict[str, Candidate] = {}
     query = select(Model).where(Model.provider_config_id.in_(provider_ids), Model.active.is_(True))
     for m in session.scalars(query):
-        if m.model_id.endswith(":batch") or (m.is_free and not cfg.include_free):
+        if m.model_id.endswith(":batch") or (m.is_free and not cfg.include_free) or m.generates_media:
             continue
         if cfg.require_tool_call and m.tool_call is not True:
             continue

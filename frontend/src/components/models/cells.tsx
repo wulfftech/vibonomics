@@ -138,12 +138,18 @@ export function ModelNameCell({
   const meta = modelSubline(row);
   return (
     <Stack gap={2} miw={0}>
-      {/* In a narrow column the name keeps its first few letters and the badges are cut off after it. */}
-      <Group gap={6} wrap="nowrap" miw={0} style={{ overflow: 'hidden' }}>
-        <ProviderDot type={row.provider_type} />
-        <Text size="sm" fw={500} truncate="end" title={row.name} style={{ flex: '0 1 auto', minWidth: '6em' }}>
-          {row.name}
-        </Text>
+      {/* In a narrow column (a phone) the name takes up to 2 lines and the badges wrap below it: cut to one line,
+          "Nemotron 3.5 Lightning" and "Nemotron 3 Ultra" both read "Nemotron …". */}
+      <Group gap={6} wrap="wrap" miw={0} style={{ rowGap: 2 }}>
+        {/* The dot stays on the name's first line rather than on a line of its own. */}
+        <Group gap={6} wrap="nowrap" align="flex-start" miw={0} style={{ flex: '0 1 auto' }}>
+          <span style={{ display: 'flex', flex: 'none', paddingTop: 6 }}>
+            <ProviderDot type={row.provider_type} />
+          </span>
+          <Text size="sm" fw={500} lineClamp={2} title={row.name} style={{ minWidth: 0 }}>
+            {row.name}
+          </Text>
+        </Group>
         <ModelBadges row={row} />
         {alsoOnGo && (
           <Tip

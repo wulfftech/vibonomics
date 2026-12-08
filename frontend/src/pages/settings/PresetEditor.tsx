@@ -53,9 +53,10 @@ export function PresetEditor({
         onChange={(guardrails) => onChange({ guardrails })}
       />
       {saveBar}
-      <StopManaging slug={entry.slug} adopted={item.adopted} created={!entry.notCreated} onConfirm={onStop} />
       <PresetPreview item={item} unsaved={unsaved} update={update} canPreview={canPreview} />
       <LastRun slug={entry.slug} last={last} />
+      {/* Last and quiet: it is the one action here that takes the preset away, so it sits apart from Save. */}
+      <StopManaging slug={entry.slug} adopted={item.adopted} created={!entry.notCreated} onConfirm={onStop} />
     </Stack>
   );
 }

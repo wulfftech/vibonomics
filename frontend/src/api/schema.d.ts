@@ -842,6 +842,11 @@ export interface components {
             enabled: boolean;
             /** Key Set */
             key_set: boolean;
+            /**
+             * Key From Provider
+             * @default false
+             */
+            key_from_provider: boolean;
             /** Key Hint */
             key_hint: string | null;
             /** Records */
@@ -2396,13 +2401,13 @@ export interface components {
             own_tests_weight: number;
             /**
              * Prefer Own Tests
-             * @description When a model has enough graded own-test results, its own test score is its coding and agentic score instead of being blended with third-party percentiles
+             * @description When a model's own test score counts (see prefer_own_tests_min_tasks), it replaces the third-party percentiles of its dimension instead of being blended with them
              * @default false
              */
             prefer_own_tests: boolean;
             /**
              * Prefer Own Tests Min Tasks
-             * @description The fewest graded task results a model must have, summed over providers, before its own test score replaces the computed one; a model tested on a handful of tasks is too noisy to override a benchmark
+             * @description The fewest graded task results, summed over providers, before a model's own test score counts at all (agentic counts its agentic tasks only). A score from a handful of tasks is too noisy to rank on
              * @default 5
              */
             prefer_own_tests_min_tasks: number;
@@ -2897,6 +2902,11 @@ export interface components {
              * @default 0
              */
             tasks: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
             /**
              * Runs
              * @default 0
