@@ -17,7 +17,7 @@ It reads from providers and leaderboards and does not sit in front of your infer
 lives in one SQLite file, and nothing is sent anywhere except the requests you enable. Two containers:
 the app, and a sandbox sidecar that runs model-written code with no secrets and no network.
 
-**Status: 0.1.0, pre-1.0.** The UI and most of the API are settled; the database schema and a few
+**Status: 0.2.0, pre-1.0.** The UI and most of the API are settled; the database schema and a few
 response shapes may change between releases. One maintainer. Run on Windows (development) and Linux
 (Docker). macOS is untested, as in, nobody has tried that.
 
@@ -70,7 +70,7 @@ The full behaviour, including adoption, the live check and the management key, i
 | Balances | Credit, prepaid balance or spend wherever a provider exposes one, Claude and OpenCode Go plan windows, and "not exposed by the API" with a console link where it doesn't. |
 | Scores | Terminal-Bench 4.0, Arena and Epoch AI by default; OpenRouter datasets, LiveBench and Artificial Analysis opt-in. Each number keeps its source, licence and date. |
 | Cost and value | A blended $/1M and an estimated $/task for a workload profile, and a value index of score per dollar. |
-| Models table | Search, quick filters, grouping by provider, creator, price band or value tier, and copy-ready model IDs. |
+| Models table | Search, a provider checklist, quick filters (free, discounted, tool calling, image input and more), grouping by provider, creator, price band or value tier, and copy-ready model IDs. Models that output images or audio, and your own OpenRouter presets, are left out. |
 | Your own tests | Agentic coding, tool-use, instruction-following and accuracy tasks against any models you pick, graded by unit tests in the sandbox and a judge model. |
 | Config snippets | Copyable setup for VS Code (Copilot, Continue, Cline, Roo, Kilo), OpenCode, Claude Code, Codex CLI, Aider, Zed, Crush, Goose, curl and Python, with OpenRouter routing (`:floor`, `:nitro` or a pinned provider). Keys stay in environment variables. |
 | Spend history | An OpenRouter account's spend and tokens by day, model, provider and API key, kept past OpenRouter's 30-day window. Needs a management key. |
@@ -138,8 +138,9 @@ locked in the UI. Claude Pro/Max windows and OpenCode Go usage have their own se
 Each metric becomes a percentile inside its own leaderboard, since Elo ratings, pass rates and indices
 share no unit. Percentiles roll up into intelligence, coding and agentic subtotals, and those into a
 weighted composite. Weights are in **Settings → Scoring**. Your own test results count as one more entry in
-the coding and agentic subtotals, or, with **prefer own tests** on, replace them for a model with at least
-5 graded tasks.
+the coding and agentic subtotals, or, with **prefer own tests** on, replace them. Either way a result counts
+only once a model has at least 5 graded tasks (agentic counts agentic tasks only) and no more errored tasks
+than graded ones, so a run that mostly hit rate limits can't make a model perfect.
 
 Sources include Terminal-Bench, Arena (text, Code Arena and Agent Arena), the Epoch AI hub, OpenRouter's
 own evals, LiveBench and Artificial Analysis. Each can be switched on or off in **Settings → Benchmarks**,

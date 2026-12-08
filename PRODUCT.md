@@ -59,7 +59,7 @@ Two mechanisms, equally central:
   behind stale figures.
 - Keys never appear in UI, logs or responses; forms show `*_set` and `*_hint` only.
 - Free models are costed at a stand-in price so "free" alone doesn't top the value ranking.
-- Status 0.1.0, pre-1.0: UI and most of the API settled; schema and some response shapes may change.
+- Status 0.2.0, pre-1.0: UI and most of the API settled; schema and some response shapes may change.
 - Terminology: value index, composite score, $/task, blended $/1M, usage profile, preset, guardrails,
   adopt, open-read, management key.
 
