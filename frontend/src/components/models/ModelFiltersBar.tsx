@@ -1,17 +1,4 @@
-import {
-  Box,
-  Button,
-  Chip,
-  Collapse,
-  Group,
-  Kbd,
-  MultiSelect,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core';
+import { Box, Button, Chip, Collapse, Group, Kbd, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { useDisclosure, useHotkeys, useMediaQuery } from '@mantine/hooks';
 import { ChevronDown, ChevronUp, CircleQuestionMark, Search, SlidersHorizontal } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
@@ -19,6 +6,7 @@ import type { UsageProfile } from '../../api/types';
 import { compactTokens } from '../../lib/format';
 import { activeFilterCount, GROUP_OPTIONS, QUICK_FILTERS, type ModelFilters } from '../../lib/modelTable';
 import { profileFormula } from '../../lib/pricing';
+import { ProviderFilter } from './ProviderFilter';
 import { Tip } from './Tip';
 
 const CONTEXT_OPTIONS = [
@@ -125,14 +113,9 @@ export function ModelFiltersBar({
 
   const selects = (
     <>
-      <MultiSelect
-        label="Providers"
-        placeholder={filters.providers.length === 0 ? 'All' : undefined}
-        data={providers}
-        // At 220 one picked provider pushed the search line under its pill, so the box stood taller than its row.
-        w={full(280)}
-        clearable
-        searchable
+      <ProviderFilter
+        options={providers}
+        w={full(200)}
         value={filters.providers}
         onChange={(value) => onChange((old) => ({ ...old, providers: value }))}
       />
