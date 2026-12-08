@@ -93,8 +93,7 @@ export function ReviewUnmatchedModal({
     <Modal opened={opened} onClose={onClose} title="Review unmatched benchmark rows" size="xl" fullScreen={mobile}>
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          These leaderboard entries weren&apos;t matched to a known model, so their scores aren&apos;t used. Map each to
-          its models.dev model, or ignore entries that will never match (retired models, aggregates).
+          Unmatched entries are not scored. Map each to a models.dev model, or ignore it.
         </Text>
         <Group align="flex-end">
           <TextInput

@@ -117,7 +117,7 @@ describe('FreeTerms', () => {
       ),
     );
     expect(screen.getByText('Who can call it')).toBeTruthy();
-    expect(screen.getByText(/Only the OpenCode client\. Any other client gets HTTP 403/)).toBeTruthy();
+    expect(screen.getByText(/Only the OpenCode client\. Others get HTTP 403/)).toBeTruthy();
     expect(screen.getByText('Your data')).toBeTruthy();
     expect(screen.getByText(/collected data may be used to improve the model/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /OpenCode's model docs/ }).getAttribute('href')).toBe(
@@ -233,7 +233,7 @@ describe('ModelDetailsModal, scores', () => {
     await openScores(true);
     expect(screen.getAllByRole('img', { name: OWN_TEST_NOTE })).toHaveLength(2);
     expect(screen.getAllByRole('img', { name: OWN_TEST_COMPOSITE_NOTE })).toHaveLength(1);
-    expect(screen.getByText(/third-party metrics listed below are not used/)).toBeInTheDocument();
+    expect(screen.getByText(/the metrics below don.t feed them/)).toBeInTheDocument();
     // intelligence is still computed from the benchmarks, so its card carries no mark
     expect(
       within(screen.getByText('Intelligence').closest('.mantine-Card-root') as HTMLElement).queryByRole('img'),
@@ -244,7 +244,7 @@ describe('ModelDetailsModal, scores', () => {
     await openScores(false);
     expect(screen.getByText('Coding')).toBeInTheDocument();
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.queryByText(/third-party metrics listed below are not used/)).toBeNull();
+    expect(screen.queryByText(/the metrics below don.t feed them/)).toBeNull();
   });
 });
 

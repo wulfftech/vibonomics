@@ -33,8 +33,7 @@ export function PresetInspector({
       <PresetHeader entry={entry} mark={madeHere} presetId={live?.preset_id} workspace={live?.workspace} />
       {madeHere && (
         <Alert color="blue" variant="light" py="xs">
-          Vibonomics made this preset but is not keeping it up to date. It leaves the preset alone until it is managed
-          again.
+          Made by Vibonomics, no longer managed. Left alone until you manage it again.
         </Alert>
       )}
       <LiveSystemPrompt present={live?.has_system_prompt ?? preset.has_system_prompt} prompt={live?.system_prompt} />
@@ -62,8 +61,8 @@ export function PresetInspector({
           </Group>
           {inspect.isError && (
             <Alert color="yellow" variant="light" py="xs">
-              Could not read this preset from OpenRouter: {inspect.error.message} What is shown is from the last sync;
-              press Refresh to try again.
+              Couldn&apos;t read this preset from OpenRouter: {inspect.error.message} Showing the last sync; Refresh to
+              retry.
             </Alert>
           )}
           <Stack gap={2}>

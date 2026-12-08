@@ -31,7 +31,7 @@ export function itemSlug(item: Pick<PresetSettings, 'slug' | 'adopted'>): string
 
 /** Said wherever a blocklist is edited, so the owner knows what a pattern is and what blocking does not do. */
 export const BLOCKLIST_HELP =
-  'Patterns, case-insensitive; * matches anything, e.g. openai/*, *:free, deepinfra. Blocked models and providers are never considered by the update runs; this does not change what OpenRouter does at request time.';
+  'Patterns, case-insensitive; * matches anything, e.g. openai/*, *:free, deepinfra. Updates skip them; OpenRouter itself is unaffected.';
 
 /** Said wherever the keys Vibonomics does not manage are shown, so the owner reads the same promise everywhere. */
 export const KEPT_AS_IT_IS = 'Vibonomics has no integration for these keys and will send them back unchanged.';
@@ -41,7 +41,7 @@ export const SCORE_PER_DOLLAR = 'Score per $';
 
 /** What that figure is, and why it is not the Models page's index. */
 export const SCORE_PER_DOLLAR_HELP =
-  "Score points per dollar of one task of the usage profile. It is not the Models page's 0 to 100 Value index, which is relative to the models on screen.";
+  'Score points per dollar of one task. Not the 0 to 100 Value index on the Models page.';
 
 /**
  * Plan warnings that only describe the lineup and need no action, shown as information rather than as a warning. The

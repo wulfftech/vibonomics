@@ -47,14 +47,14 @@ function SandboxDescription({ mode }: { mode: SandboxMode }) {
     case 'local':
       return (
         <Alert color="red" icon={<TriangleAlert size={16} />}>
-          Runs model-written code inside the Vibonomics container itself, which can reach your stored keys and network.
-          Only use this on trusted, isolated hosts.
+          Runs model-written code in the Vibonomics container, with access to your keys and network. Trusted, isolated
+          hosts only.
         </Alert>
       );
     case 'disabled':
       return (
         <Text size="sm" c="dimmed">
-          Code is never executed: coding tasks are graded by the judge from transcripts only.
+          Code never runs; the judge grades coding tasks from transcripts.
         </Text>
       );
   }
@@ -100,8 +100,7 @@ export function TestingSection() {
           Testing
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          Vibonomics&apos;s own tests run small coding and agentic tasks against models you pick, graded by a judge
-          model. They make real API calls billed to your keys.
+          Tests make real API calls billed to your keys.
         </Text>
       </Stack>
 
@@ -112,7 +111,7 @@ export function TestingSection() {
           </Title>
           <Select
             label="Default judge"
-            description="Preselected when starting a test run. Pick a strong model with tool calling."
+            description="Preselected for test runs. Use a strong model with tool calling."
             placeholder={judges.isPending ? 'Loading…' : 'First available model'}
             data={judgeOptions}
             value={current}
@@ -195,16 +194,15 @@ export function TestingSection() {
           <SandboxDescription mode={evals.sandbox_mode} />
           {evals.sandbox_mode === 'sidecar' && !query.data.sandbox.sidecar_url_set && (
             <Alert color="yellow" icon={<TriangleAlert size={16} />}>
-              <Code>VIBONOMICS_SANDBOX_URL</Code> isn&apos;t set, so tests fall back to judge-only grading. Set it to
-              the sandbox container&apos;s address and restart Vibonomics, or choose Disabled.
+              <Code>VIBONOMICS_SANDBOX_URL</Code> isn&apos;t set, so grading is judge-only. Set it and restart, or
+              choose Disabled.
             </Alert>
           )}
-          <Text size="xs" c="dimmed">
-            The effective mode reflects the saved setting.
-            {effective === 'disabled' &&
-              evals.sandbox_mode !== 'disabled' &&
-              ' It is disabled because no sandbox is configured, so coding tasks are graded from transcripts only. To run their code, set VIBONOMICS_SANDBOX_URL and restart.'}
-          </Text>
+          {effective === 'disabled' && evals.sandbox_mode !== 'disabled' && (
+            <Text size="xs" c="dimmed">
+              No sandbox is configured; set VIBONOMICS_SANDBOX_URL and restart to run task code.
+            </Text>
+          )}
         </Stack>
       </Card>
 

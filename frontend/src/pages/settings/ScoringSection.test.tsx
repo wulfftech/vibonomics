@@ -81,7 +81,7 @@ describe('ScoringSection: preferring your own test scores', () => {
     const toggle = await screen.findByRole('switch', { name: SWITCH });
     expect(toggle).not.toBeChecked();
     expect(screen.getByLabelText(FEWEST)).toHaveValue('5');
-    expect(screen.getByText(/its coding and agentic score is its own test score alone/)).toBeInTheDocument();
+    expect(screen.getByText(/Coding and agentic become your own test score alone/)).toBeInTheDocument();
     expect(screen.getByText(/Intelligence stays as computed/)).toBeInTheDocument();
   });
 

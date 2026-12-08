@@ -185,8 +185,7 @@ export function BenchmarksSection() {
           Benchmarks
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          Third-party leaderboards Vibonomics folds into the intelligence, coding and agentic scores. Data is fetched at
-          runtime from each source; check each licence before enabling it.
+          Check each source&apos;s licence before enabling it.
         </Text>
       </Stack>
 

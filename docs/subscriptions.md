@@ -27,6 +27,13 @@ posting them. The two used to be separate cards, which read as if the subscripti
   the card shows between window resets. The command needs a POSIX shell (Git Bash on Windows, which Claude
   Code requires anyway), carries an ingest token, can only submit usage snapshots, and the token can be
   rotated on that page.
+
+  Two things trip people up. Pasting the snippet as a second top-level object makes the file invalid JSON,
+  and Claude Code then ignores every setting in it, not just this one: merge the `statusLine` key into the
+  existing object. And a status line replaces any you already have; to keep yours, run it first and the
+  Vibonomics command after it, separated by `;`. If nothing arrives after your next turn, check the file
+  parses (`python -m json.tool settings.json`) and that `statusLine` sits at the top level. Without Git
+  Bash, the equivalent is a `curl` POST with the same headers and `--data-binary @-`.
 - **Usage credits.** Add your Claude Code login token under **Providers → Anthropic → Claude Code login
   token**. Vibonomics calls `api.anthropic.com/api/oauth/usage` read-only. Use the `accessToken` from
   `~/.claude/.credentials.json` after an interactive login; `claude setup-token` tokens lack the profile

@@ -3,7 +3,7 @@ import { Disclosure } from './PresetParts';
 
 /** Said wherever a preset's system prompt is shown, so the owner reads the same promise everywhere. */
 export const SYSTEM_PROMPT_NOTE =
-  'This preset has a system prompt. Vibonomics resends it unchanged on every update and backs up the old text before it replaces it.';
+  'Has a system prompt. It is resent unchanged on every update; the old text is backed up first.';
 
 /**
  * A preset's live system prompt: what Vibonomics does with it, and the text itself behind a toggle. `prompt` is null

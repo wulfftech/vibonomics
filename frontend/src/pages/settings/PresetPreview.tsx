@@ -40,9 +40,7 @@ export function PresetPreview({
               Preview
             </Title>
             <Text size="sm" c="dimmed">
-              What the next update would write to OpenRouter, worked out from your saved settings. Previewing changes
-              nothing; the update is sent when you press Apply, when you Save with writing switched on, or on the
-              schedule if you turned that on.
+              What the next update would write. Nothing is sent until Apply, Save with writing on, or the schedule.
             </Text>
           </Stack>
           <Group gap="xs">
@@ -61,29 +59,28 @@ export function PresetPreview({
         </Group>
         {!canPreview && (
           <Alert color="yellow" variant="light" py="xs">
-            A guardrail is set without a usable value, so there is nothing to preview yet. Fix it above, or set it to
-            Leave or Remove.
+            A guardrail has no usable value: fix it, or set Leave or Remove.
           </Alert>
         )}
         {unsaved && (
           <Alert color="blue" variant="light" py="xs">
-            You have unsaved changes. Preview tries them out without saving them; save them to be able to apply.
+            Unsaved changes: save to apply.
           </Alert>
         )}
         {!unsaved && current !== undefined && !item.enabled && ['create', 'update'].includes(current.action) && (
           <Alert color="blue" variant="light" py="xs">
-            Turn on &ldquo;Let Vibonomics write this preset&rdquo; and save to be able to apply it.
+            Turn on writing and save to apply.
           </Alert>
         )}
         {!unsaved && current?.draft === true && (
           <Alert color="blue" variant="light" py="xs">
-            This preview was made from settings that were not saved. Preview again to be able to apply.
+            Made from unsaved settings: preview again to apply.
           </Alert>
         )}
         {plan.isError && asked && (
           <ErrorState
             title="Could not make the preview"
-            message={`${plan.error.message} Nothing was written. Press Preview to try again.`}
+            message={`${plan.error.message} Nothing was written. Preview to retry.`}
           />
         )}
         {current !== undefined && <PresetPlanView plan={current} />}

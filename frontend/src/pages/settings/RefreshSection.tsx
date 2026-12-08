@@ -31,8 +31,7 @@ export function RefreshSection() {
           Refresh
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          How often Vibonomics re-reads model lists, prices, balances and leaderboards. 0 turns a schedule off; the
-          Refresh button on the Models page still works.
+          0 turns a schedule off.
         </Text>
       </Stack>
 
@@ -94,7 +93,7 @@ export function RefreshSection() {
           />
           <Switch
             label="Check OpenRouter endpoint discounts"
-            description="Queries OpenRouter's per-provider endpoints to spot discounts and list each model's upstream providers. One extra request per paid model on every models refresh."
+            description="Lists upstream providers and discounts. 1 extra request per paid model per refresh."
             checked={refresh.openrouter_endpoint_discounts}
             onChange={(event) => setRefresh({ openrouter_endpoint_discounts: event.currentTarget.checked })}
           />

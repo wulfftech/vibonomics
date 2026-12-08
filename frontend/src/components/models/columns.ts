@@ -40,7 +40,7 @@ export const COLUMNS: Column[] = [
     sort: 'value',
     min: 116,
     max: 136,
-    help: 'Score points per dollar per task, as an index from 0 to 100 on a log scale. 100 is the best value among the rows shown.',
+    help: 'Score per $ of one task, 0 to 100 on a log scale. 100 = best value in the rows shown.',
   },
   {
     id: 'score',

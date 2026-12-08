@@ -94,8 +94,8 @@ export function PresetLiveCheck({ plan }: { plan: PresetPlan }) {
       {!plan.valid && (
         <Alert color="red" variant="light" py="xs" icon={<CircleAlert size={16} />}>
           {plan.action === 'unchanged'
-            ? 'The live check found a problem with what is on OpenRouter now.'
-            : 'The live check found a problem, so this update will not be sent. Fix it or preview again to re-check.'}
+            ? 'The live check found a problem with the preset on OpenRouter.'
+            : "The live check failed, so this update won't be sent. Fix it and preview again."}
         </Alert>
       )}
       {checked && (

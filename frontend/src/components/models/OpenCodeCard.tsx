@@ -37,7 +37,7 @@ export function OpenCodeCard({
           </Group>
           <Group gap={4} wrap="nowrap">
             {goProvider !== null && (
-              <Tip label="This workspace has the Go subscription, so plan windows are reported">
+              <Tip label="Go subscription: plan windows reported">
                 <Badge size="xs" variant="light" color={providerColor('opencode-go')}>
                   Go
                 </Badge>
@@ -59,7 +59,7 @@ export function OpenCodeCard({
           (consoleProvider.balance?.status === 'unsupported' ? (
             <Group gap={4} wrap="nowrap">
               <Text size="xs" c="dimmed">
-                Console credit is only visible in the OpenCode console
+                Credit shown only in the OpenCode console
               </Text>
               {consoleCredits && (
                 <Tooltip label="Open the OpenCode console">

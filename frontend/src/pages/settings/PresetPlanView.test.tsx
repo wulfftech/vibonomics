@@ -341,15 +341,15 @@ describe('PresetPlanView summary', () => {
 describe('PresetPlanView routing, blocklists and scores', () => {
   it('says the models are tried in order on the fallback route', () => {
     view(plan());
-    expect(screen.getByText('Routing: fallback, OpenRouter tries the models in the order listed.')).toBeInTheDocument();
+    expect(screen.getByText('Routing: fallback, in the order listed.')).toBeInTheDocument();
   });
 
   it('says what the sort route orders by, and price when none is named', () => {
     const { unmount } = view(plan({ route: 'sort', sort: 'latency' }));
-    expect(screen.getByText('Routing: sort, OpenRouter orders the models by latency.')).toBeInTheDocument();
+    expect(screen.getByText('Routing: sort, by latency.')).toBeInTheDocument();
     unmount();
     view(plan({ route: 'sort', sort: null }));
-    expect(screen.getByText('Routing: sort, OpenRouter orders the models by price.')).toBeInTheDocument();
+    expect(screen.getByText('Routing: sort, by price.')).toBeInTheDocument();
   });
 
   it('says nothing about the blocklists when they left nothing out', () => {
@@ -371,10 +371,10 @@ describe('PresetPlanView routing, blocklists and scores', () => {
 
   it('says when the scores are the owner own tests, and only then', () => {
     const { unmount } = view(plan({ own_tests_preferred: true }));
-    expect(screen.getByText('Scores used: your own tests where a model has enough of them.')).toBeInTheDocument();
+    expect(screen.getByText('Scores: your own tests where a model has enough.')).toBeInTheDocument();
     unmount();
     view(plan({ own_tests_preferred: false }));
-    expect(screen.queryByText(/Scores used/)).toBeNull();
+    expect(screen.queryByText(/Scores: your own tests/)).toBeNull();
   });
 });
 
@@ -579,7 +579,7 @@ describe('PresetPlanView live check', () => {
   it('puts a red alert above the findings when the check found an error, and says the update will not be sent', () => {
     view(checked([FAILED, SLOW, PASSED]));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The live check found a problem, so this update will not be sent. Fix it or preview again to re-check.',
+      "The live check failed, so this update won't be sent. Fix it and preview again.",
     );
     const alert = screen.getByRole('alert');
     const heading = screen.getByText('Checked against live providers');
@@ -589,16 +589,16 @@ describe('PresetPlanView live check', () => {
   it('has no alert when the check found warnings only, and lists them', () => {
     view(checked([SLOW, PASSED]));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/will not be sent/)).toBeNull();
+    expect(screen.queryByText(/won't be sent/)).toBeNull();
     expect(screen.getByText('Warning:')).toBeInTheDocument();
   });
 
   it('words the alert for what is on OpenRouter when nothing would be written', () => {
     view(checked([FAILED], { action: 'unchanged', digest: null, changes: [], reason: 'Already up to date.' }));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The live check found a problem with what is on OpenRouter now.',
+      'The live check found a problem with the preset on OpenRouter.',
     );
-    expect(screen.queryByText(/will not be sent/)).toBeNull();
+    expect(screen.queryByText(/won't be sent/)).toBeNull();
     expect(screen.getByText('Error:')).toBeInTheDocument();
   });
 });

@@ -165,7 +165,7 @@ function Frame({ days, chart, active, onActive, label, children }: FrameProps) {
     <div
       ref={ref}
       role="group"
-      aria-label={`${label}. Use the left and right arrow keys to read each day, or switch to the table.`}
+      aria-label={`${label}. Left and right arrow keys read each day, or use the table.`}
       tabIndex={0}
       className="mantine-focus-auto"
       onKeyDown={key}
@@ -357,11 +357,7 @@ export function DailyCharts({ days, refreshing }: { days: SpendDay[]; refreshing
       <ChartCard title="Spend per day" note="USD of OpenRouter credits" days={days}>
         <SpendColumns {...shared} />
       </ChartCard>
-      <ChartCard
-        title="Cost per 1M tokens"
-        note="Credit-billed traffic only: spend divided by its tokens, lower is more efficient"
-        days={days}
-      >
+      <ChartCard title="Cost per 1M tokens" note="Credit-billed traffic only; lower is better" days={days}>
         <EfficiencyLine {...shared} />
       </ChartCard>
     </SimpleGrid>

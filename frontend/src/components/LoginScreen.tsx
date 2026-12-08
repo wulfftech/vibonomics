@@ -63,7 +63,7 @@ export function LoginCard({ note, headingOrder = 2 }: { note: string; headingOrd
 export function LoginScreen() {
   return (
     <Center mih="100dvh" p="md">
-      <LoginCard headingOrder={1} note="This instance is password protected. Enter the password to continue." />
+      <LoginCard headingOrder={1} note="Password protected." />
     </Center>
   );
 }

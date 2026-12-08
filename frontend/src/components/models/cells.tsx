@@ -101,7 +101,7 @@ export function ModelBadges({ row }: { row: ModelRow }) {
         <Tip
           maw={320}
           style={{ flex: 'none' }}
-          label={`${clientName(row.client_restricted)} is the only client that can call this free model. Any other client gets HTTP 403, even with a valid key. Paid models and Go work from other clients.`}
+          label={`Only ${clientName(row.client_restricted)} can call this free model; others get HTTP 403. Paid models and Go work anywhere.`}
         >
           {/* Pink text (shade 8 in light, 4 in dark) clears 4.5:1 on its own tint in both schemes; orange and red do not. */}
           <Badge size="xs" color="pink" variant="light" style={{ color: tone('pink') }}>
@@ -149,7 +149,7 @@ export function ModelNameCell({
           <Tip
             maw={320}
             style={{ flex: 'none' }}
-            label="OpenCode Go lists this model too. It carries the same per-token rate, but the Go plan meters it against your subscription allowance instead of billing it."
+            label="Also on OpenCode Go: same rate, but metered against your Go allowance instead of billed."
           >
             <Badge size="xs" color={providerColor('opencode-go')} variant="light">
               also on Go

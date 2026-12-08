@@ -17,13 +17,11 @@ export function PresetsPage() {
           Presets
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          OpenRouter presets that follow the best score per dollar. Any client can use <Code>@preset/name</Code> as its
-          model and get the day&apos;s best value without pinning a provider.
+          OpenRouter presets that follow the best score per dollar. Use <Code>@preset/name</Code> as the model.
         </Text>
         {canChange && (
           <Text size="sm" c="dimmed" maw="65ch">
-            Each update is a new version of the preset. Vibonomics only writes a preset it created itself or that you
-            adopted, and never deletes one.
+            Vibonomics only writes presets it created or you adopted, and never deletes one.
           </Text>
         )}
       </Stack>

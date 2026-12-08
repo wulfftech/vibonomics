@@ -75,7 +75,7 @@ describe('OpenRouterSection live check on Preview and Apply', () => {
     await user.click(await screen.findByRole('button', { name: 'Preview' }));
 
     expect(await screen.findByText('Checked against live providers')).toBeInTheDocument();
-    expect(screen.getByText(/The live check found a problem, so this update will not be sent/)).toBeInTheDocument();
+    expect(screen.getByText(/The live check failed, so this update won't be sent/)).toBeInTheDocument();
     expect(screen.getByText(FAILED.message, { exact: false })).toBeInTheDocument();
     expect(applyButton()).toBeDisabled();
     expect(calls('api/presets/apply')).toHaveLength(0);
@@ -89,7 +89,7 @@ describe('OpenRouterSection live check on Preview and Apply', () => {
 
     expect(await screen.findByText('Checked against live providers')).toBeInTheDocument();
     expect(screen.getByText('Warning:')).toBeInTheDocument();
-    expect(screen.queryByText(/will not be sent/)).toBeNull();
+    expect(screen.queryByText(/won't be sent/)).toBeNull();
     expect(applyButton()).toBeEnabled();
 
     await user.click(applyButton());
@@ -106,8 +106,8 @@ describe('OpenRouterSection live check on Preview and Apply', () => {
     await user.click(await screen.findByRole('button', { name: 'Preview' }));
 
     expect(await screen.findByText('Checked against live providers')).toBeInTheDocument();
-    expect(screen.getByText('The live check found a problem with what is on OpenRouter now.')).toBeInTheDocument();
-    expect(screen.queryByText(/will not be sent/)).toBeNull();
+    expect(screen.getByText('The live check found a problem with the preset on OpenRouter.')).toBeInTheDocument();
+    expect(screen.queryByText(/won't be sent/)).toBeNull();
     expect(applyButton()).toBeDisabled();
   });
 
@@ -172,7 +172,7 @@ describe('OpenRouterSection live check refusing the write', () => {
     renderSection();
     await user.click(await screen.findByRole('button', { name: 'Preview' }));
     await screen.findByText('3 live endpoints, pins verified', { exact: false });
-    expect(screen.queryByText(/will not be sent/)).toBeNull();
+    expect(screen.queryByText(/won't be sent/)).toBeNull();
 
     await user.click(applyButton());
     await waitFor(() =>
@@ -183,9 +183,7 @@ describe('OpenRouterSection live check refusing the write', () => {
     );
     await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(2));
     expect(sentTo('api/presets/plan')).toEqual({ slug: SLUG });
-    expect(
-      await screen.findByText(/The live check found a problem, so this update will not be sent/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/The live check failed, so this update won't be sent/)).toBeInTheDocument();
     expect(screen.getByText(FAILED.message, { exact: false })).toBeInTheDocument();
     expect(applyButton()).toBeDisabled();
   });
@@ -205,9 +203,7 @@ describe('OpenRouterSection live check refusing the write', () => {
     );
     expect(calls('api/presets/apply')).toHaveLength(1);
     await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(2));
-    expect(
-      await screen.findByText(/The live check found a problem, so this update will not be sent/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/The live check failed, so this update won't be sent/)).toBeInTheDocument();
     expect(applyButton()).toBeDisabled();
   });
 });

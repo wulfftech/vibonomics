@@ -237,7 +237,7 @@ export function RunTestsModal({
 
         <Select
           label="Judge"
-          description="Administers the agentic tasks and grades the answers. Pick a strong model."
+          description="Runs the agentic tasks and grades answers. Pick a strong model."
           placeholder={judges.isPending ? 'Loading…' : 'No usable models — add an API key first'}
           data={judgeOptions}
           value={judgeChoice}
@@ -250,13 +250,13 @@ export function RunTestsModal({
 
         {selectedJudge?.note && (
           <Alert color="yellow" icon={<TriangleAlert size={16} />}>
-            {selectedJudge.note} Pick a paid model unless you only want the deterministic checks.
+            {selectedJudge.note} Pick a paid model unless deterministic checks are enough.
           </Alert>
         )}
 
         {sandboxDisabled && (
           <Alert color="yellow" icon={<TriangleAlert size={16} />}>
-            The code sandbox is disabled, so code isn&apos;t executed: coding tasks are judged from transcripts only.{' '}
+            Code sandbox off: coding tasks are judged from transcripts only.{' '}
             <Anchor component={Link} to="/settings/testing" size="sm" onClick={onClose}>
               Settings › Testing
             </Anchor>
@@ -274,7 +274,7 @@ export function RunTestsModal({
             )}
             <Text size="sm">
               {estimate !== null && targets.length > 0 && selectedTasks.length > 0
-                ? 'An estimate from each model’s $/task on the Models page; real costs vary with the length of the answers. '
+                ? 'Estimate from $/task; real cost varies with answer length. '
                 : ''}
               {estimate !== null && estimate.unpriced > 0
                 ? `${estimate.unpriced} ${estimate.unpriced === 1 ? 'model has' : 'models have'} no price and ${estimate.unpriced === 1 ? 'is' : 'are'} not counted. `
@@ -282,7 +282,7 @@ export function RunTestsModal({
               {estimate !== null && !estimate.judgePriced && judgeChoice !== null
                 ? 'The judge has no price and is not counted. '
                 : ''}
-              Tests make real API calls billed to your provider keys. Free models cost nothing.
+              Billed to your provider keys. Free models cost nothing.
             </Text>
           </Stack>
         </Alert>

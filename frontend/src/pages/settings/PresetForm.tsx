@@ -61,7 +61,7 @@ export function PresetForm({
       <Stack gap="md">
         <Switch
           label="Let Vibonomics write this preset to my OpenRouter account"
-          description="Off by default. With it off you can still preview exactly what would be written."
+          description="Off by default. You can still preview."
           checked={item.enabled}
           onChange={(event) => onChange({ enabled: event.currentTarget.checked })}
         />
@@ -71,12 +71,11 @@ export function PresetForm({
             readOnly
             description={
               item.adopted ? (
-                'Adopted from your account, so its name is kept exactly as it is.'
+                'Adopted, so the name stays as it is on OpenRouter.'
               ) : (
                 <>
-                  It becomes <code>@preset/{fullSlug}</code>. The <code>{PRESET_PREFIX}</code> prefix is added for you:
-                  it is how Vibonomics knows a preset is its own, so one you made by hand is never touched. The name
-                  stays as it is once the preset is added; start a new preset to use another.
+                  Becomes <code>@preset/{fullSlug}</code>. The prefix marks presets Vibonomics owns. The name can&apos;t
+                  change later.
                 </>
               )
             }
@@ -129,7 +128,7 @@ export function PresetForm({
           />
           <NumberInput
             label="Models listed"
-            description="Best value first; the rest are fallbacks. 1 to 3, OpenRouter's limit"
+            description="Best value first, the rest are fallbacks. 1 to 3 (OpenRouter's limit)"
             min={1}
             max={MAX_MODELS}
             value={item.max_models}
@@ -139,7 +138,7 @@ export function PresetForm({
           />
           <NumberInput
             label="Providers listed"
-            description="Cheapest first, shared across the models; each model keeps at least one. 1 to 10"
+            description="Cheapest first, at least 1 per model. 1 to 10"
             min={1}
             max={10}
             value={item.max_providers}
@@ -165,7 +164,7 @@ export function PresetForm({
           />
           <NumberInput
             label="Maximum cost per task"
-            description="Most a model may cost for one task of the usage profile. Empty for no limit"
+            description="Most a model may cost per task. Empty = no limit"
             placeholder="No limit"
             min={0}
             step={0.01}
@@ -176,7 +175,7 @@ export function PresetForm({
           />
           <NumberInput
             label="Minimum value"
-            description="In score per $ of one task, as in the preview (not the 0 to 100 Value index). 1,000 is a score of 50 at $0.05 a task. Empty for no limit"
+            description="Score per $ of one task (not the 0-100 index). Empty = no limit"
             placeholder="No limit"
             min={0}
             step={100}
@@ -186,7 +185,7 @@ export function PresetForm({
           />
           <Select
             label="Own test scores"
-            description="Whether a model's own test result replaces its blended score when ranking"
+            description="Whether your own test result replaces the blended score"
             allowDeselect={false}
             data={OWN_TESTS}
             value={ownTestsValue(item.prefer_own_tests)}
@@ -201,7 +200,7 @@ export function PresetForm({
           />
           <Switch
             label="Allow free models"
-            description="Free models share one daily request cap across your account."
+            description="Free models share 1 daily request cap per account."
             checked={item.include_free}
             onChange={(event) => onChange({ include_free: event.currentTarget.checked })}
           />
@@ -211,8 +210,8 @@ export function PresetForm({
             label="Keep a paid model as the last fallback"
             description={
               item.include_free && item.paid_fallback && item.max_models < 2
-                ? 'Needs room for two or more models: raise Models listed.'
-                : 'When every model chosen is free, the last place goes to the best-value paid model, so the preset keeps working once the free cap is spent.'
+                ? 'Needs 2 or more models: raise Models listed.'
+                : 'If every model is free, the last slot goes to a paid model for when the free cap runs out.'
             }
             disabled={!item.include_free}
             checked={item.paid_fallback}
@@ -220,7 +219,7 @@ export function PresetForm({
           />
           <Switch
             label="Allow a lineup of free models only"
-            description="Off: when no paid model makes the lineup, the update is refused and nothing is written."
+            description="Off: an all-free lineup is refused and nothing is written."
             disabled={!item.include_free}
             checked={item.allow_free_only}
             onChange={(event) => onChange({ allow_free_only: event.currentTarget.checked })}
@@ -233,7 +232,7 @@ export function PresetForm({
         <SimpleGrid type="container" cols={TWO_COLUMNS} spacing="md">
           <Select
             label="Routing"
-            description="OpenRouter does not document this option: after a write the app tells you if it did not keep it"
+            description="Undocumented by OpenRouter; you're told if a write drops it."
             allowDeselect={false}
             data={ROUTES}
             value={item.route}
@@ -277,7 +276,7 @@ export function PresetForm({
         <Group align="flex-end" gap="xl">
           <Switch
             label="Update the preset on a schedule"
-            description="Needs the switch at the top. Preview and apply it by hand first."
+            description="Needs writing on. Preview and apply by hand first."
             disabled={!item.enabled}
             checked={item.enabled && item.auto_apply}
             onChange={(event) => onChange({ auto_apply: event.currentTarget.checked })}

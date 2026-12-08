@@ -24,8 +24,7 @@ const HAND_MADE = live('my-tools', {
 });
 
 const PROMPT = 'Answer in one short line.';
-const PROMPT_NOTE =
-  'This preset has a system prompt. Vibonomics resends it unchanged on every update and backs up the old text before it replaces it.';
+const PROMPT_NOTE = 'Has a system prompt. It is resent unchanged on every update; the old text is backed up first.';
 
 function open(slug: string) {
   localStorage.setItem(SELECTED_KEY, JSON.stringify(slug));
@@ -92,7 +91,7 @@ describe('PresetInspector a preset made by hand', () => {
     serve({ items: [], catalog: [HAND_MADE], inspect: { status: 502, detail: 'OpenRouter is down.' } });
     renderSection();
     expect(
-      await screen.findByText(/Could not read this preset from OpenRouter: OpenRouter is down\./),
+      await screen.findByText(/Couldn't read this preset from OpenRouter: OpenRouter is down\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open deepseek/ds on OpenRouter' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Versions on OpenRouter/ })).toBeNull();
@@ -127,7 +126,7 @@ describe('PresetInspector a preset made by hand', () => {
     });
     renderSection();
     expect(await screen.findByText(PROMPT_NOTE)).toBeInTheDocument();
-    await screen.findByText(/Could not read this preset from OpenRouter/);
+    await screen.findByText(/Couldn't read this preset from OpenRouter/);
     expect(screen.queryByRole('button', { name: /Show the system prompt/ })).toBeNull();
   });
 
@@ -379,7 +378,7 @@ describe('PresetInspector a preset Vibonomics made and no longer keeps', () => {
     open('vibonomics-old');
     const user = userEvent.setup();
     renderSection();
-    expect(await screen.findByText(/Vibonomics made this preset but is not keeping it up to date/)).toBeInTheDocument();
+    expect(await screen.findByText(/Made by Vibonomics, no longer managed/)).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: 'Managed by Vibonomics' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Adopt…' })).toBeNull();
 

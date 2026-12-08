@@ -119,7 +119,7 @@ export function PresetsManager() {
   // No key, or no list: nothing on the account can be read, so there is nothing to start from or add yet.
   const keyMissing = hasOpenRouterKey(providers.data) === false;
   const listProblem = keyMissing
-    ? 'No OpenRouter API key, so the presets on your account cannot be read.'
+    ? "No OpenRouter API key, so your presets can't be read."
     : catalog.isError
       ? catalog.error.message
       : catalog.data !== undefined && catalog.data.presets.length === 0
@@ -140,8 +140,7 @@ export function PresetsManager() {
     <>
       {unfinished.length > 0 && (
         <Text size="xs" c="dimmed" ta="right">
-          Save is off until the guardrails of {unfinished.join(', ')} have a usable value, or are set to Leave or
-          Remove.
+          Save is off: fix the guardrails of {unfinished.join(', ')}, or set them to Leave or Remove.
         </Text>
       )}
       <SaveBar

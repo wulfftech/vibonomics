@@ -1,7 +1,7 @@
 import { Select, Stack, Text, TextInput } from '@mantine/core';
 import type { CatalogPreset } from '../../api/types';
 
-const TEMPLATE_HELP = 'Its tools, reasoning and provider filters are copied into a new preset. Read only.';
+const TEMPLATE_HELP = 'Copies its tools, reasoning and provider filters. The source preset is only read.';
 
 /** What the pickers know of the account's presets: the catalogue, and why it may be missing. */
 export interface TemplateSource {
@@ -29,7 +29,7 @@ export function TemplatePicker({
     return (
       <TextInput
         label="Start from preset (optional)"
-        description={`The list of your presets is unavailable: ${source.problem}`}
+        description={`Your presets can't be listed: ${source.problem}`}
         placeholder="my-preset"
         disabled
         value={value ?? ''}

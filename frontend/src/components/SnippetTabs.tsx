@@ -207,7 +207,7 @@ function SnippetPanel({ snippet }: { snippet: SnippetOut }) {
         </Box>
       </Box>
       <Text size="xs" c="dimmed">
-        Snippets never contain your API key; set the environment variable they reference.
+        Snippets never contain your key; set the environment variable they name.
       </Text>
     </Stack>
   );

@@ -38,6 +38,7 @@ import { ProviderDot } from './ProviderDot';
 import { providerTextColor } from '../lib/providerColors';
 import { tone } from '../lib/tone';
 import { EmptyState, ErrorState, LoadingState } from './DataState';
+import { DOCS } from '../lib/docsLinks';
 import { SnippetTabs } from './SnippetTabs';
 
 const DIMENSION_COLORS: Record<string, string> = { intelligence: 'blue', coding: 'teal', agentic: 'grape' };
@@ -89,9 +90,8 @@ export function FreeTerms({ detail }: { detail: ModelDetail }) {
         <Title order={4}>Free model terms</Title>
         {row.client_restricted && (
           <Fact label="Who can call it">
-            Only the {clientName(row.client_restricted)} client. Any other client gets HTTP 403, even with a valid API
-            key, so Vibonomics cannot test it and every other harness on the Config tab says so. Paid models and Go work
-            from other clients.
+            Only the {clientName(row.client_restricted)} client. Others get HTTP 403, so Vibonomics can&apos;t test it.
+            Paid models and Go work anywhere.
           </Fact>
         )}
         {dataUse && <Fact label="Your data">{dataUse}</Fact>}
@@ -101,7 +101,7 @@ export function FreeTerms({ detail }: { detail: ModelDetail }) {
             <Anchor href={docs} target="_blank" rel="noreferrer" size="xs">
               OpenCode&apos;s model docs
             </Anchor>
-            . Free periods are limited and the terms can change.
+            . Free periods end and terms can change.
           </Text>
         )}
       </Stack>
@@ -301,7 +301,7 @@ function OverviewTab({
           )}
           {model === null && (
             <Text size="xs" c="dimmed">
-              Pick a usage profile on the Models page for the blended price and $/task.
+              Pick a usage profile on the Models page to see blended price and $/task.
             </Text>
           )}
           <Text size="xs" c="dimmed">
@@ -404,9 +404,7 @@ function ScoresTab({ detail }: { detail: ModelDetail }) {
         <ScoreCard label="Vibonomics tests" value={scores.own_test} />
       </SimpleGrid>
       {own && (
-        <Text size="sm">
-          Coding and agentic are your own test result; the third-party metrics listed below are not used for them.
-        </Text>
+        <Text size="sm">Coding and agentic are your own test result; the metrics below don&apos;t feed them.</Text>
       )}
 
       {detail.metrics.length === 0 ? (
@@ -480,12 +478,9 @@ function ScoresTab({ detail }: { detail: ModelDetail }) {
         </Text>
       )}
 
-      <Text size="sm" c="dimmed">
-        Each third-party metric is converted to a percentile within its own leaderboard (0 = worst, 100 = best), so Elo
-        ratings, pass rates and indices are comparable. Dimension scores are weighted means of those percentiles; the
-        composite weights the dimensions as set in Settings › Scoring. Vibonomics&apos;s own test results feed coding
-        and agentic.
-      </Text>
+      <Anchor href={DOCS.scores} target="_blank" rel="noreferrer" size="sm">
+        How scores work
+      </Anchor>
       {detail.attributions.map((attribution) => (
         <Text key={attribution} size="xs" c="dimmed">
           {attribution}
@@ -521,7 +516,7 @@ function ProvidersTab({ detail, onChangeModel }: { detail: ModelDetail; onChange
             <Text size="sm" c="dimmed">
               {detail.row.canonical_id
                 ? 'No other enabled provider offers this model.'
-                : 'This model is not matched to a canonical model, so other offers cannot be found.'}
+                : "Not matched to a canonical model, so other offers can't be found."}
             </Text>
           ) : (
             <Table.ScrollContainer minWidth={520}>
@@ -588,7 +583,7 @@ function ProvidersTab({ detail, onChangeModel }: { detail: ModelDetail; onChange
           <Stack gap="sm">
             <Title order={4}>OpenRouter endpoints</Title>
             <Text size="sm" c="dimmed">
-              The upstream providers OpenRouter routes this model to, with their own prices.
+              Upstream providers OpenRouter routes to, at their own prices.
             </Text>
             <Table.ScrollContainer minWidth={560}>
               <Table verticalSpacing="xs">
@@ -712,7 +707,7 @@ export function TestsTab({ detail }: { detail: ModelDetail }) {
         </SimpleGrid>
       )}
       {detail.tests.length === 0 ? (
-        <EmptyState message="Vibonomics hasn't tested this model yet. Select it on the Models page and choose Test." />
+        <EmptyState message="Not tested yet. Select it on the Models page and choose Test." />
       ) : (
         <Card withBorder padding="md">
           <Table.ScrollContainer minWidth={560}>

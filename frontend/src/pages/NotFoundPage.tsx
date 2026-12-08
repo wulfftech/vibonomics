@@ -9,7 +9,7 @@ export function NotFoundPage() {
         Not found
       </Title>
       <Text size="sm" c="dimmed">
-        There is no page at this address. It may have moved, or the link may be wrong.
+        Nothing lives at this address.
       </Text>
       <Button component={Link} to="/" variant="default" leftSection={<LayoutList size={16} />}>
         Back to Models
