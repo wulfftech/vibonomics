@@ -20,16 +20,33 @@ describe('VibonomicsMark', () => {
 
   it('explains itself on hover', async () => {
     const user = userEvent.setup();
+    // env="test" turns off Mantine's transitions, so the tooltip opens at once instead of after an animation that a
+    // loaded full run can stretch past any sensible wait.
     render(
-      <MantineProvider>
+      <MantineProvider env="test">
         <VibonomicsMark size={20} />
       </MantineProvider>,
     );
     const mark = screen.getByRole('img', { name: 'Managed by Vibonomics' });
     expect(mark).toHaveAttribute('width', '20');
     await user.hover(mark);
-    // The tooltip opens after a transition, which a loaded full run can push past the default one second. The test's
-    // own limit has to outlast that wait, or the run is cut off at the same five seconds.
-    expect(await screen.findByRole('tooltip', {}, { timeout: 5000 })).toHaveTextContent('Managed by Vibonomics');
-  }, 20_000);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Managed by Vibonomics');
+  });
+});
+
+describe('VibonomicsMark decorative', () => {
+  it('is hidden from screen readers and has no tooltip, for the logo beside the product name', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MantineProvider>
+        <VibonomicsMark decorative size={20} />
+      </MantineProvider>,
+    );
+    expect(screen.queryByRole('img')).toBeNull();
+    const svg = container.querySelector('svg');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('width', '20');
+    await user.hover(svg as SVGSVGElement);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
 });

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { SpendBucket } from '../../api/types';
 import { DASH, integer, money, percent } from '../../lib/format';
 import { CHART, bigCount, shareLabel } from '../../lib/usage';
-import { CREDIT_ONLY } from './creditOnly';
+import { CreditOnlyHeader } from './CreditOnlyHeader';
 
 export interface BreakdownRow {
   id: string;
@@ -32,7 +32,9 @@ export function BreakdownTable({
   const biggest = Math.max(0, ...rows.map((r) => r.bucket.cost));
   return (
     <Card withBorder padding="md">
-      <Title order={5}>{title}</Title>
+      <Title order={2} size="h5">
+        {title}
+      </Title>
       {description && (
         <Text size="xs" c="dimmed" mb="xs">
           {description}
@@ -47,8 +49,8 @@ export function BreakdownTable({
               <Table.Th ta="right">Share</Table.Th>
               <Table.Th ta="right">Tokens</Table.Th>
               <Table.Th ta="right">Requests</Table.Th>
-              <Table.Th ta="right" title={CREDIT_ONLY}>
-                Per 1M tokens
+              <Table.Th ta="right">
+                <CreditOnlyHeader />
               </Table.Th>
               <Table.Th ta="right">Cached</Table.Th>
             </Table.Tr>

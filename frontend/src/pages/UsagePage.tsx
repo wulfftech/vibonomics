@@ -1,8 +1,8 @@
 import {
   Alert,
-  Anchor,
   Button,
   Card,
+  Grid,
   Group,
   Paper,
   Select,
@@ -11,7 +11,9 @@ import {
   Stack,
   Text,
   Title,
+  Tooltip,
 } from '@mantine/core';
+import { KeyRound, Plus } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -19,6 +21,7 @@ import { useSpend } from '../api/usage';
 import { useCanChange, useTriggerRefresh } from '../api/system';
 import type { SpendOut } from '../api/types';
 import { ErrorState, LoadingState } from '../components/DataState';
+import { TipTarget } from '../components/TipTarget';
 import { BreakdownTable, type BreakdownRow } from '../components/usage/BreakdownTable';
 import { CREDIT_ONLY } from '../components/usage/creditOnly';
 import { DailyCharts } from '../components/usage/DailyCharts';
@@ -32,13 +35,14 @@ const RANGES = [
   { value: '3650', label: 'All' },
 ];
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
+/** A figure with its label. `lead` is the page's headline figure, set larger than the rest. */
+function Tile({ label, value, sub, lead = false }: { label: string; value: string; sub?: ReactNode; lead?: boolean }) {
   return (
-    <Paper withBorder p="md" role="group" aria-label={label}>
+    <Paper withBorder p="md" role="group" aria-label={label} h="100%">
       <Text size="sm" c="dimmed">
         {label}
       </Text>
-      <Text fz={26} fw={600} lh={1.25}>
+      <Text fz={lead ? 36 : 20} fw={lead ? 700 : 600} lh={1.25} style={{ fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </Text>
       {sub && (
@@ -55,14 +59,17 @@ function latest(values: (string | null)[]): string | null {
   return present.length === 0 ? null : present.reduce((a, b) => (a > b ? a : b));
 }
 
-function Empty({ title, children }: { title: string; children: ReactNode }) {
+function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <Card withBorder padding="lg">
       <Stack gap="xs" align="flex-start">
-        <Title order={4}>{title}</Title>
-        <Text size="sm" c="dimmed" maw={620}>
+        <Title order={2} size="h4">
+          {title}
+        </Title>
+        <Text size="sm" c="dimmed" maw="65ch">
           {children}
         </Text>
+        {action && <Group mt="xs">{action}</Group>}
       </Stack>
     </Card>
   );
@@ -81,14 +88,23 @@ export function UsagePage() {
     return <LoadingState />;
   }
   if (spend.isError) {
-    return <ErrorState message={spend.error.message} />;
+    return (
+      <ErrorState
+        subject="spend history"
+        message={spend.error.message}
+        onRetry={() => void spend.refetch()}
+        retrying={spend.isFetching}
+      />
+    );
   }
   const data: SpendOut = spend.data;
   const accounts = data.accounts;
 
   const header = (
     <Stack gap={4}>
-      <Title order={2}>Usage</Title>
+      <Title order={1} size="h2">
+        Usage
+      </Title>
       <Text size="sm" c="dimmed">
         What your OpenRouter accounts have spent, in tokens and in dollars, and what each token cost.
       </Text>
@@ -99,12 +115,18 @@ export function UsagePage() {
     return (
       <Stack gap="lg">
         {header}
-        <Empty title="No OpenRouter account">
-          Add an OpenRouter provider under{' '}
-          <Anchor component={Link} to="/settings/providers">
-            Settings
-          </Anchor>{' '}
-          and give it a management key, and its spend history appears here.
+        <Empty
+          title="No OpenRouter account"
+          action={
+            canChange && (
+              <Button component={Link} to="/settings/providers" variant="light" leftSection={<Plus size={16} />}>
+                Add an OpenRouter provider
+              </Button>
+            )
+          }
+        >
+          Add an OpenRouter provider and give it a management key, and its spend history appears here.
+          {!canChange && ' Whoever runs this instance can add one.'}
         </Empty>
       </Stack>
     );
@@ -113,13 +135,25 @@ export function UsagePage() {
     return (
       <Stack gap="lg">
         {header}
-        <Empty title="Spend history needs a management key">
+        <Empty
+          title="Spend history needs a management key"
+          action={
+            canChange && (
+              <Button
+                component={Link}
+                to="/settings/providers?edit=openrouter"
+                variant="light"
+                leftSection={<KeyRound size={16} />}
+              >
+                Add a management key
+              </Button>
+            )
+          }
+        >
           OpenRouter reports activity only to a management key, not to an ordinary API key. Add one to the OpenRouter
-          provider under{' '}
-          <Anchor component={Link} to="/settings/providers">
-            Settings
-          </Anchor>
-          . It reads the whole account, every API key included, and Vibonomics keeps each day it sees from then on.
+          provider. It reads the whole account, every API key included, and Vibonomics keeps each day it sees from then
+          on.
+          {!canChange && ' Whoever runs this instance can add one.'}
         </Empty>
       </Stack>
     );
@@ -185,16 +219,18 @@ export function UsagePage() {
       <Stack gap="lg">
         {header}
         {filters}
-        <Empty title="No activity stored yet">
-          Spend history is pulled from OpenRouter every few hours, and OpenRouter reports whole days that have finished.
-          {canChange ? ' Fetch it now to see what is there.' : ' Check back after the next pull.'}
-          {canChange && (
-            <Group mt="sm">
+        <Empty
+          title="No activity stored yet"
+          action={
+            canChange && (
               <Button loading={refresh.isPending} onClick={fetchNow}>
                 Fetch spend history
               </Button>
-            </Group>
-          )}
+            )
+          }
+        >
+          Spend history is pulled from OpenRouter every few hours, and OpenRouter reports whole days that have finished.
+          {canChange ? ' Fetch it now to see what is there.' : ' Check back after the next pull.'}
         </Empty>
       </Stack>
     );
@@ -225,48 +261,59 @@ export function UsagePage() {
       {header}
       {filters}
 
-      <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="md">
-        <Tile
-          label="Spend"
-          value={money(t.cost)}
-          sub={
-            <>
-              {dayLabel(data.since ?? '')} to {dayLabel(data.until ?? '')}
-              {data.today_usd !== null && data.today_usd !== undefined && ` · ${money(data.today_usd)} so far today`}
-              {(t.byok_cost !== 0 || t.byok_tokens !== 0) && (
-                // Own-key requests report their cost apart from credits, so Spend leaves them out.
-                <span style={{ display: 'block' }}>
-                  {`+ ${money(t.byok_cost)} through your own keys (${bigCount(t.byok_tokens)} tokens)`}
-                </span>
-              )}
-            </>
-          }
-        />
-        <Tile
-          label="Tokens"
-          value={bigCount(t.tokens)}
-          sub={`${bigCount(t.prompt_tokens)} in, ${bigCount(t.completion_tokens)} out`}
-        />
-        <Tile
-          label="Requests"
-          value={integer(t.requests)}
-          sub={
-            t.cost_per_request === null || t.cost_per_request === undefined
-              ? undefined
-              : `${money(t.cost_per_request)} each, credit-billed traffic only`
-          }
-        />
-        <Tile
-          label="Cost per 1M tokens"
-          value={t.cost_per_mtok === null || t.cost_per_mtok === undefined ? '—' : money(t.cost_per_mtok)}
-          sub={<span title={CREDIT_ONLY}>Credit-billed traffic only</span>}
-        />
-        <Tile
-          label="Cached"
-          value={t.cache_hit === null || t.cache_hit === undefined ? '—' : percent(t.cache_hit)}
-          sub="Of prompt tokens"
-        />
-      </SimpleGrid>
+      <Grid gap="md" align="stretch">
+        <Grid.Col span={{ base: 12, md: 5, lg: 4 }}>
+          <Tile
+            label="Spend"
+            lead
+            value={money(t.cost)}
+            sub={
+              <>
+                {dayLabel(data.since ?? '')} to {dayLabel(data.until ?? '')}
+                {data.today_usd !== null && data.today_usd !== undefined && ` · ${money(data.today_usd)} so far today`}
+                {(t.byok_cost !== 0 || t.byok_tokens !== 0) && (
+                  // Own-key requests report their cost apart from credits, so Spend leaves them out.
+                  <span style={{ display: 'block' }}>
+                    {`+ ${money(t.byok_cost)} through your own keys (${bigCount(t.byok_tokens)} tokens)`}
+                  </span>
+                )}
+              </>
+            }
+          />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 7, lg: 8 }}>
+          <SimpleGrid cols={{ base: 2, lg: 4 }} spacing="md" h="100%">
+            <Tile
+              label="Tokens"
+              value={bigCount(t.tokens)}
+              sub={`${bigCount(t.prompt_tokens)} in, ${bigCount(t.completion_tokens)} out`}
+            />
+            <Tile
+              label="Requests"
+              value={integer(t.requests)}
+              sub={
+                t.cost_per_request === null || t.cost_per_request === undefined
+                  ? undefined
+                  : `${money(t.cost_per_request)} each, credit-billed traffic only`
+              }
+            />
+            <Tile
+              label="Cost per 1M tokens"
+              value={t.cost_per_mtok === null || t.cost_per_mtok === undefined ? '—' : money(t.cost_per_mtok)}
+              sub={
+                <Tooltip label={CREDIT_ONLY} multiline w={280}>
+                  <TipTarget>Credit-billed traffic only</TipTarget>
+                </Tooltip>
+              }
+            />
+            <Tile
+              label="Cached"
+              value={t.cache_hit === null || t.cache_hit === undefined ? '—' : percent(t.cache_hit)}
+              sub="Of prompt tokens"
+            />
+          </SimpleGrid>
+        </Grid.Col>
+      </Grid>
 
       <DailyCharts days={data.daily} refreshing={refreshing} />
 

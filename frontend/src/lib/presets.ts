@@ -36,6 +36,24 @@ export const BLOCKLIST_HELP =
 /** Said wherever the keys Vibonomics does not manage are shown, so the owner reads the same promise everywhere. */
 export const KEPT_AS_IT_IS = 'Vibonomics has no integration for these keys and will send them back unchanged.';
 
+/** The name of a preset's raw value figure, wherever it is shown or asked for. */
+export const SCORE_PER_DOLLAR = 'Score per $';
+
+/** What that figure is, and why it is not the Models page's index. */
+export const SCORE_PER_DOLLAR_HELP =
+  "Score points per dollar of one task of the usage profile. It is not the Models page's 0 to 100 Value index, which is relative to the models on screen.";
+
+/**
+ * Plan warnings that only describe the lineup and need no action, shown as information rather than as a warning. The
+ * server sends warnings as text, so they are told apart by their wording. None of a plan's warnings stops a write
+ * (a plan that cannot be written is `blocked`); these are the ones that do not call for a change either.
+ */
+const INFORMATIONAL_WARNINGS = [/providers, more than the limit of \d+/];
+
+export function isInformationalWarning(text: string): boolean {
+  return INFORMATIONAL_WARNINGS.some((pattern) => pattern.test(text));
+}
+
 /** Trimmed, without blanks, and without a pattern twice (patterns ignore case, so "X" and "x" are one). */
 export function cleanPatterns(patterns: string[]): string[] {
   const seen = new Set<string>();
@@ -73,6 +91,14 @@ export function newNameProblem(
 
 /** What is selected in the preset list when it is the pinned "Global settings" entry; no slug can contain an @. */
 export const GLOBAL_KEY = '@global';
+
+/** Where the Presets page lives; each preset has its own address under it. */
+export const PRESETS_PATH = '/presets';
+
+/** The address of a preset on the Presets page, or of the global settings. */
+export function presetPath(key: string): string {
+  return key === GLOBAL_KEY ? PRESETS_PATH : `${PRESETS_PATH}/${encodeURIComponent(key)}`;
+}
 
 /** One row of the preset list: a preset on the account, an item Vibonomics keeps, or both. */
 export interface PresetEntry {

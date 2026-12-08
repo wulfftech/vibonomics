@@ -43,12 +43,17 @@ function AdoptBody({
   if (inspect.isError) {
     return (
       <Stack gap="md">
-        <ErrorState title="Could not read the preset" message={inspect.error.message} />
+        <ErrorState
+          title="Could not read the preset"
+          message={`${inspect.error.message} Nothing was adopted. Inspect again to retry.`}
+        />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={inspectAgain}>Inspect again</Button>
+          <Button variant="light" onClick={inspectAgain}>
+            Inspect again
+          </Button>
         </Group>
       </Stack>
     );

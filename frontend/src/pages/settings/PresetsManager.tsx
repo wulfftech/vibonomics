@@ -1,18 +1,28 @@
-import { Card, Flex, Stack, Text, Title } from '@mantine/core';
+import { Flex, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate, useParams } from 'react-router';
 import { isUnauthorized, usePresetCatalog, usePresetInspect, usePresetState, useSyncPresets } from '../../api/presets';
-import { useCanChange } from '../../api/system';
+import { hasOpenRouterKey, useProviders } from '../../api/providers';
 import { fullSettings, PRESET_DEFAULTS, type FullSettings, type PresetSettings } from '../../api/types';
 import { ErrorState, LoadingState } from '../../components/DataState';
 import { usePersistentState } from '../../lib/usePersistentState';
-import { GLOBAL_KEY, hasGuardrailProblems, itemSlug, presetEntries, presetSlug } from '../../lib/presets';
+import {
+  GLOBAL_KEY,
+  hasGuardrailProblems,
+  presetPath,
+  PRESETS_PATH,
+  itemSlug,
+  presetEntries,
+  presetSlug,
+} from '../../lib/presets';
 import { AdoptPresetModal } from './AdoptPresetModal';
 import { GlobalPresetSettings } from './GlobalPresetSettings';
 import { NewPresetModal } from './NewPresetModal';
 import { PresetEditor } from './PresetEditor';
 import { PresetInspector } from './PresetInspector';
+import { PresetsReadOnly } from '../presets/PresetsReadOnly';
 import { PresetsPanel, type CatalogView } from './PresetsPanel';
 import { SaveBar } from './SaveBar';
 import type { TemplateSource } from './TemplatePicker';
@@ -24,24 +34,33 @@ const MAX_PRESETS = 20;
 
 type Presets = FullSettings['presets'];
 
-/** Preset configs are the owner's, so a visitor to an instance that is open to read gets no panel and no catalogue. */
-function LogInNote() {
-  return (
-    <Card withBorder padding="md">
-      <Text size="sm">Log in to manage presets.</Text>
-    </Card>
-  );
-}
-
-/** Settings that apply to OpenRouter alone: the presets Vibonomics keeps pointed at the best-value models. */
-export function OpenRouterSection() {
-  const canChange = useCanChange();
+/**
+ * The operator's side of the Presets page: the presets on the OpenRouter account, the editor of each one Vibonomics
+ * keeps up to date, Preview and Apply, Inspect and Adopt, and the settings every preset shares. The preset that is
+ * open is in the address (`/presets/<slug>`); `/presets` alone opens the one that was open last.
+ */
+export function PresetsManager() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
   const draft = useSettingsDraft(['presets']);
-  const catalog = usePresetCatalog(canChange);
-  const state = usePresetState(canChange);
+  const catalog = usePresetCatalog();
+  const state = usePresetState();
+  const providers = useProviders();
   const update = usePresetUpdate();
   const sync = useSyncPresets();
-  const [selected, setSelected] = usePersistentState<string>('vibonomics.presets.selected', GLOBAL_KEY);
+  const [remembered, remember] = usePersistentState<string>('vibonomics.presets.selected', GLOBAL_KEY);
+  const selected = slug ?? GLOBAL_KEY;
+  const setSelected = (key: string) => {
+    remember(key);
+    void navigate(presetPath(key));
+  };
+
+  // Coming back to /presets reopens the preset that was open last.
+  useEffect(() => {
+    if (slug === undefined && remembered !== GLOBAL_KEY) {
+      void navigate(presetPath(remembered), { replace: true });
+    }
+  }, [slug, remembered, navigate]);
   const [adopting, setAdopting] = useState('');
   const [adoptOpen, adoptModal] = useDisclosure(false);
   const [newOpen, newModal] = useDisclosure(false);
@@ -66,14 +85,22 @@ export function OpenRouterSection() {
   const inspected = entry !== null && entry.item === null && entry.catalog !== null ? entry.slug : '';
   const inspect = usePresetInspect(inspected, inspected !== '');
 
-  if (!canChange || (catalog.isError && isUnauthorized(catalog.error))) {
-    return <LogInNote />;
+  // The session ran out after the page decided this browser could change things: show what a visitor sees.
+  if (catalog.isError && isUnauthorized(catalog.error)) {
+    return <PresetsReadOnly />;
   }
   if (draft.query.isPending) {
     return <LoadingState />;
   }
   if (draft.query.isError || draft.value === null || presets === undefined) {
-    return <ErrorState message={draft.query.error?.message} />;
+    return (
+      <ErrorState
+        subject="the preset settings"
+        message={`${draft.query.error?.message ?? 'No answer from the server.'} Retry, or reload the page.`}
+        onRetry={() => void draft.query.refetch()}
+        retrying={draft.query.isFetching}
+      />
+    );
   }
   const { scoring } = draft.value;
 
@@ -89,13 +116,18 @@ export function OpenRouterSection() {
     loading: catalog.isPending,
     failure: catalog.isError ? catalog.error.message : null,
   };
-  const templates: TemplateSource = {
-    presets: catalog.data?.presets ?? [],
-    problem: catalog.isError
+  // No key, or no list: nothing on the account can be read, so there is nothing to start from or add yet.
+  const keyMissing = hasOpenRouterKey(providers.data) === false;
+  const listProblem = keyMissing
+    ? 'No OpenRouter API key, so the presets on your account cannot be read.'
+    : catalog.isError
       ? catalog.error.message
       : catalog.data !== undefined && catalog.data.presets.length === 0
         ? catalog.data.error
-        : null,
+        : null;
+  const templates: TemplateSource = {
+    presets: catalog.data?.presets ?? [],
+    problem: listProblem,
     loading: catalog.isPending,
   };
 
@@ -103,13 +135,9 @@ export function OpenRouterSection() {
   const pushesSaved = entry !== null && item !== null && item.enabled && unsaved.has(entry.slug);
   // Save writes every preset in the draft, so a guardrail left unfinished on any of them holds it back.
   const unfinished = presets.items.filter((i) => hasGuardrailProblems(i.guardrails)).map(itemSlug);
+  // A fragment, not a box: the bar sticks to the bottom of the window only while its container runs past it.
   const saveBar = (
-    <Stack gap="xs">
-      {pushesSaved && unfinished.length === 0 && (
-        <Text size="xs" c="dimmed" ta="right">
-          Saving also sends the update to OpenRouter.
-        </Text>
-      )}
+    <>
       {unfinished.length > 0 && (
         <Text size="xs" c="dimmed" ta="right">
           Save is off until the guardrails of {unfinished.join(', ')} have a usable value, or are set to Leave or
@@ -118,12 +146,16 @@ export function OpenRouterSection() {
       )}
       <SaveBar
         dirty={draft.dirty}
+        changes={draft.changes}
+        guardWithin={PRESETS_PATH}
+        // Saving with writing on also plans from the saved settings and applies that plan, so the button says so.
+        saveLabel={pushesSaved ? 'Save and write to OpenRouter' : 'Save'}
         canSave={unfinished.length === 0}
         saving={draft.saving}
         onReset={draft.reset}
         onSave={() => draft.submit({ onSaved: pushesSaved ? () => update.pushSaved(entry.slug) : undefined })}
       />
-    </Stack>
+    </>
   );
 
   let pane: ReactNode;
@@ -186,20 +218,7 @@ export function OpenRouterSection() {
   }
 
   return (
-    <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={3}>OpenRouter</Title>
-        <Text size="sm" c="dimmed">
-          Settings that apply to OpenRouter only. Its keys and models are under All providers.
-        </Text>
-        <Text size="sm" c="dimmed">
-          Keeps OpenRouter presets pointed at the models that give the most score per dollar, so any client that cannot
-          pin a provider can use <code>@preset/name</code> as its model and follow the best value. Each update is a new
-          version of the preset. Vibonomics only writes a preset it created itself or that you adopted, and never
-          deletes one.
-        </Text>
-      </Stack>
-
+    <>
       <Flex direction={{ base: 'column', md: 'row' }} gap="lg" align={{ base: 'stretch', md: 'flex-start' }}>
         <PresetsPanel
           entries={entries}
@@ -210,6 +229,8 @@ export function OpenRouterSection() {
           onRefresh={() => sync.mutate()}
           onNew={newModal.open}
           canAdd={presets.items.length < MAX_PRESETS}
+          keyMissing={keyMissing}
+          listProblem={listProblem}
           unsaved={unsaved}
         />
         <Stack gap="lg" style={{ flex: 1, minWidth: 0 }}>
@@ -238,6 +259,6 @@ export function OpenRouterSection() {
           addItem({ ...PRESET_DEFAULTS, ...adopted });
         }}
       />
-    </Stack>
+    </>
   );
 }

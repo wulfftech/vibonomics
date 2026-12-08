@@ -211,7 +211,9 @@ docker compose logs -f vibonomics
 - **Frontend**: Mantine components only, no ad-hoc CSS files (small inline styles are fine). Data
   fetching goes through TanStack Query hooks in `src/api/`. Every fetch URL is relative so the app works
   under `VIBONOMICS_URL_BASE`. Dark and light follow the OS, with a toggle. Text and semantic colours must
-  clear WCAG AA in both schemes; use `tone()` in `lib/tone.ts` for coloured text.
+  clear WCAG AA in both schemes; use `tone()` in `lib/tone.ts` for coloured text. A tooltip that carries information needs a focusable target
+  (a button, or `TipTarget`); the theme opens tooltips on focus and touch as well as hover. Page titles are the
+  page's h1 (`<Title order={1} size="h2">`).
 - **Balance cards** (`components/models/`): one card per vendor, not per provider row. Anthropic's Admin
   API spend and the Claude subscription's windows describe one account; Console credit and the Go plan's
   windows describe one vendor. `BalancesStrip` merges the rows, `BalanceBody` renders a provider's

@@ -331,7 +331,7 @@ describe('PresetPlanView summary', () => {
     );
     const models = within(screen.getByRole('table', { name: 'Models' }));
     expect(models.getAllByRole('row').map((r) => r.textContent)).toEqual([
-      '#ModelScorePer taskValue',
+      '#ModelScorePer taskScore per $',
       '1Flash deepseek/flash71.4$0.0551,298',
       '2GLM z-ai/glm:free66$0.07940',
     ]);

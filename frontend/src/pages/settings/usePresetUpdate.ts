@@ -49,7 +49,11 @@ export function usePresetUpdate() {
           }
         },
         onError: (error) => {
-          notifications.show({ message: error.message, color: 'red' });
+          // The preview is made again below, so the page shows why and what Apply would send now.
+          notifications.show({
+            message: `Not written: ${error.message} Check the new preview and apply again.`,
+            color: 'red',
+          });
           plan.mutate({ slug });
         },
       },
@@ -96,7 +100,11 @@ export function usePresetUpdate() {
             }
             send(fresh.slug, fresh.digest);
           },
-          onError: (error) => notifications.show({ message: error.message, color: 'red' }),
+          onError: (error) =>
+            notifications.show({
+              message: `Saved, but not sent to OpenRouter: ${error.message} Preview and apply it by hand.`,
+              color: 'red',
+            }),
         },
       ),
   };

@@ -18,12 +18,42 @@ import { useMemo, useState } from 'react';
 import type { BenchmarkSourceOut } from '../../api/types';
 import { ErrorState, LoadingState } from '../../components/DataState';
 import { SecretInput } from '../../components/SecretInput';
+import { TipTarget } from '../../components/TipTarget';
 import { relativeTime } from '../../lib/format';
 import { ReviewUnmatchedModal } from './ReviewUnmatchedModal';
 import { SaveBar } from './SaveBar';
 import { useSettingsDraft } from './useSettingsDraft';
 
 const DIMENSION_COLORS: Record<string, string> = { intelligence: 'blue', coding: 'teal', agentic: 'grape' };
+
+/**
+ * Said on a source that is switched on but has no key to fetch with. A key typed into the card and not saved yet does
+ * not count: nothing is fetched until it is saved.
+ */
+function NoKeyWarning({ source }: { source: BenchmarkSourceOut }) {
+  return (
+    <Alert
+      color="yellow"
+      variant="light"
+      py="xs"
+      icon={<TriangleAlert size={16} />}
+      title="Enabled, but no key: nothing will be fetched"
+    >
+      <Text size="sm" inherit>
+        Paste the {source.key_label ?? 'key'} below and save, or switch the source off.
+        {source.key_url && (
+          <>
+            {' '}
+            <Anchor href={source.key_url} target="_blank" rel="noreferrer" inherit>
+              Get a key
+            </Anchor>
+            .
+          </>
+        )}
+      </Text>
+    </Alert>
+  );
+}
 
 function SourceCard({
   source,
@@ -44,15 +74,19 @@ function SourceCard({
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={2}>
             <Group gap="xs">
-              <Title order={4}>{source.name}</Title>
+              <Title order={3} size="h4">
+                {source.name}
+              </Title>
               <Anchor href={source.homepage} target="_blank" rel="noreferrer" aria-label={`${source.name} homepage`}>
                 <ExternalLink size={14} />
               </Anchor>
               {source.terms_warning && (
                 <Tooltip label={source.terms_warning} multiline maw={360} withArrow>
-                  <Badge size="xs" color="orange" variant="light">
-                    Terms apply
-                  </Badge>
+                  <TipTarget>
+                    <Badge size="sm" color="orange" variant="light">
+                      Terms apply
+                    </Badge>
+                  </TipTarget>
                 </Tooltip>
               )}
             </Group>
@@ -67,12 +101,15 @@ function SourceCard({
         <Group gap={6}>
           {source.metrics.map((metric) => (
             <Tooltip key={metric.id} label={metric.description || metric.label} multiline maw={320} withArrow>
-              <Badge size="sm" variant="light" color={DIMENSION_COLORS[metric.dimension] ?? 'gray'}>
-                {metric.label} ×{metric.weight}
-              </Badge>
+              <TipTarget>
+                <Badge size="md" variant="light" color={DIMENSION_COLORS[metric.dimension] ?? 'gray'}>
+                  {metric.label} ×{metric.weight}
+                </Badge>
+              </TipTarget>
             </Tooltip>
           ))}
         </Group>
+        {enabled && source.requires_key && !source.key_set && <NoKeyWarning source={source} />}
         {source.requires_key && (
           <SecretInput
             label={source.key_label ?? 'API key'}
@@ -101,7 +138,7 @@ function SourceCard({
 }
 
 export function BenchmarksSection() {
-  const { query, value, update, dirty, submit, saving, reset } = useSettingsDraft(['benchmarks']);
+  const { query, value, update, dirty, changes, submit, saving, reset } = useSettingsDraft(['benchmarks']);
   const [keys, setKeys] = useState<Record<string, string | null>>({});
   const [terms, setTerms] = useState<BenchmarkSourceOut | null>(null);
   const [accepted, setAccepted] = useState(false);
@@ -116,7 +153,14 @@ export function BenchmarksSection() {
     return <LoadingState />;
   }
   if (query.isError || value === null) {
-    return <ErrorState message={query.error?.message} />;
+    return (
+      <ErrorState
+        subject="the settings"
+        message={`${query.error?.message ?? 'No answer from the server.'} Retry, or reload the page.`}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    );
   }
 
   const enabledOf = (source: BenchmarkSourceOut) => value.benchmarks.sources[source.id]?.enabled ?? source.enabled;
@@ -137,8 +181,10 @@ export function BenchmarksSection() {
   return (
     <Stack gap="lg">
       <Stack gap={4}>
-        <Title order={3}>Benchmarks</Title>
-        <Text size="sm" c="dimmed">
+        <Title order={2} size="h3">
+          Benchmarks
+        </Title>
+        <Text size="sm" c="dimmed" maw="65ch">
           Third-party leaderboards Vibonomics folds into the intelligence, coding and agentic scores. Data is fetched at
           runtime from each source; check each licence before enabling it.
         </Text>
@@ -170,6 +216,7 @@ export function BenchmarksSection() {
 
       <SaveBar
         dirty={changed}
+        changes={changes + Object.keys(keyEdits).length}
         saving={saving}
         onReset={() => {
           reset();

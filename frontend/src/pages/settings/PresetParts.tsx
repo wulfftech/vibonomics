@@ -63,18 +63,20 @@ export function ModelLinks({ ids, names }: { ids: string[]; names?: Map<string, 
   ));
 }
 
-/** A closed-by-default button that shows or hides the block under it, with the state a screen reader needs. */
+/** A button, closed by default, that shows or hides the block under it, with the state a screen reader needs. */
 export function Disclosure({
   label,
   children,
   extra,
+  defaultOpen = false,
 }: {
   label: string;
   children: ReactNode;
   /** Shown beside the toggle while it is open, such as a copy button. */
   extra?: ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, { toggle }] = useDisclosure(false);
+  const [open, { toggle }] = useDisclosure(defaultOpen);
   return (
     <Stack gap={4}>
       <Group gap="xs" justify="space-between">

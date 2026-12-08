@@ -5,6 +5,7 @@ import {
   Burger,
   Button,
   Group,
+  Kbd,
   Loader,
   NavLink as MantineNavLink,
   Text,
@@ -15,24 +16,39 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import {
   ChartNoAxesColumn,
-  ChartNoAxesCombined,
+  Keyboard,
   LayoutList,
   LogIn,
   LogOut,
   Monitor,
   Moon,
   Settings,
+  SlidersHorizontal,
   Sun,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useEventStream } from '../api/eventStream';
 import { useAuthStatus, useLogout, useRefreshStatus, useSystemStatus } from '../api/system';
+import { documentTitle } from './shell/pageTitle';
+import { useShortcuts } from './shell/shortcuts';
+import { ShortcutsModal } from './shell/ShortcutsModal';
+import { MAIN_ID } from './shell/skip';
+import { SkipLink } from './shell/SkipLink';
+import { UnprotectedBadge } from './shell/UnprotectedBadge';
+import { TipTarget } from './TipTarget';
+import { VibonomicsMark } from './VibonomicsMark';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Models', icon: LayoutList, match: (path: string) => path === '/' || path.startsWith('/models') },
   { to: '/usage', label: 'Usage', icon: ChartNoAxesColumn, match: (path: string) => path.startsWith('/usage') },
+  {
+    to: '/presets',
+    label: 'Presets',
+    icon: SlidersHorizontal,
+    match: (path: string) => path === '/presets' || path.startsWith('/presets/'),
+  },
   { to: '/settings', label: 'Settings', icon: Settings, match: (path: string) => path.startsWith('/settings') },
 ] as const;
 
@@ -99,12 +115,14 @@ function RefreshIndicator() {
   const detail = progress[kind];
   return (
     <Tooltip label={detail ? `Fetching ${detail}` : REFRESH_LABELS[kind]} disabled={!detail}>
-      <Group gap={6} wrap="nowrap" role="status" aria-live="polite">
-        <Loader size={14} />
-        <Text size="sm" c="dimmed" visibleFrom="sm">
-          {REFRESH_LABELS[kind]}
-        </Text>
-      </Group>
+      <TipTarget>
+        <Group gap={6} wrap="nowrap" role="status" aria-live="polite">
+          <Loader size={14} />
+          <Text size="sm" c="dimmed" visibleFrom="sm">
+            {REFRESH_LABELS[kind]}
+          </Text>
+        </Group>
+      </TipTarget>
     </Tooltip>
   );
 }
@@ -144,15 +162,24 @@ export function AppLayout() {
   const showDisconnected = useAfterGrace(!connected, DISCONNECTED_GRACE_MS);
   const { pathname } = useLocation();
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
+  const [shortcutsOpened, { open: openShortcuts, close: closeShortcuts }] = useDisclosure(false);
+  const navigate = useNavigate();
   const instanceName = system.data?.instance_name || 'Vibonomics';
+
+  useShortcuts({
+    onNavigate: (to) => {
+      void navigate(to);
+    },
+    onHelp: openShortcuts,
+  });
 
   useEffect(() => {
     closeNav();
   }, [pathname, closeNav]);
 
   useEffect(() => {
-    document.title = instanceName;
-  }, [instanceName]);
+    document.title = documentTitle(pathname, instanceName);
+  }, [pathname, instanceName]);
 
   return (
     <AppShell
@@ -160,22 +187,28 @@ export function AppLayout() {
       navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
       padding="md"
     >
+      <SkipLink />
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={navOpened} onClick={toggleNav} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />
-            <ChartNoAxesCombined size={18} color="var(--mantine-primary-color-filled)" aria-hidden />
-            <Text fw={600}>{instanceName}</Text>
+            <VibonomicsMark size={20} decorative />
+            <Text fw={600} truncate>
+              {instanceName}
+            </Text>
           </Group>
           <Group gap="sm" wrap="nowrap">
             <RefreshIndicator />
+            <UnprotectedBadge />
             {showDisconnected && (
-              <Tooltip label={`${DISCONNECTED_MESSAGE} — reconnecting…`}>
-                <Badge color="yellow" variant="light" leftSection={<WifiOff size={12} />} aria-hidden>
-                  <Text span visibleFrom="sm" inherit>
-                    {DISCONNECTED_MESSAGE}
-                  </Text>
-                </Badge>
+              <Tooltip label={`${DISCONNECTED_MESSAGE}. Reconnecting…`}>
+                <TipTarget label={`${DISCONNECTED_MESSAGE}. Reconnecting…`}>
+                  <Badge color="yellow" variant="light" leftSection={<WifiOff size={12} />} aria-hidden>
+                    <Text span visibleFrom="sm" inherit>
+                      {DISCONNECTED_MESSAGE}
+                    </Text>
+                  </Badge>
+                </TipTarget>
               </Tooltip>
             )}
             <VisuallyHidden aria-live="polite" role="status">
@@ -201,6 +234,18 @@ export function AppLayout() {
           ))}
         </AppShell.Section>
         <AppShell.Section px="xs" py={4}>
+          <Button
+            variant="subtle"
+            color="gray"
+            size="xs"
+            leftSection={<Keyboard size={14} />}
+            rightSection={<Kbd size="xs">?</Kbd>}
+            onClick={openShortcuts}
+          >
+            Keyboard shortcuts
+          </Button>
+        </AppShell.Section>
+        <AppShell.Section px="xs" py={4}>
           <SessionControl />
         </AppShell.Section>
         <AppShell.Section px="sm" py={4}>
@@ -210,9 +255,10 @@ export function AppLayout() {
         </AppShell.Section>
       </AppShell.Navbar>
 
-      <AppShell.Main>
+      <AppShell.Main id={MAIN_ID} tabIndex={-1} style={{ outline: 'none' }}>
         <Outlet />
       </AppShell.Main>
+      <ShortcutsModal opened={shortcutsOpened} onClose={closeShortcuts} />
     </AppShell>
   );
 }

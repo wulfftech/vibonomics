@@ -26,7 +26,7 @@ export function PresetHeader({
   return (
     <Stack gap={6}>
       <Group gap="xs" wrap="nowrap">
-        <Title order={4} style={{ overflowWrap: 'anywhere' }}>
+        <Title order={2} size="h4" style={{ overflowWrap: 'anywhere' }}>
           {entry.name}
         </Title>
         {mark && <VibonomicsMark size={18} />}

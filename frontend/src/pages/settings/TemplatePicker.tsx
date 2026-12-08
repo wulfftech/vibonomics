@@ -13,7 +13,7 @@ export interface TemplateSource {
 
 /**
  * The account's own presets to start from, out of the catalogue. A preset Vibonomics manages is left out: it has its
- * own settings already. Falls back to typing a slug when the catalogue cannot be read.
+ * own settings already. Turned off, with the reason, when the catalogue cannot be read.
  */
 export function TemplatePicker({
   source,
@@ -25,11 +25,13 @@ export function TemplatePicker({
   onChange: (slug: string | null) => void;
 }) {
   if (source.problem !== null) {
+    // Off rather than a free text field: a slug typed blind cannot be checked against the account.
     return (
       <TextInput
         label="Start from preset (optional)"
-        description={`${TEMPLATE_HELP} The list of your presets is unavailable: ${source.problem}`}
+        description={`The list of your presets is unavailable: ${source.problem}`}
         placeholder="my-preset"
+        disabled
         value={value ?? ''}
         onChange={(event) => onChange(event.currentTarget.value)}
       />

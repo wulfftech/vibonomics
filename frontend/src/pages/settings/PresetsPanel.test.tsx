@@ -135,7 +135,7 @@ describe('PresetsPanel list', () => {
     renderSection();
     const button = await screen.findByRole('button', { name: 'New preset' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'Vibonomics manages at most 20 presets');
+    expect(screen.getByText('New preset is off: Vibonomics manages at most 20 presets.')).toBeInTheDocument();
   });
 });
 
@@ -235,24 +235,42 @@ describe('PresetsPanel selection', () => {
   });
 });
 
-describe('PresetsPanel for a visitor', () => {
-  it('shows only a log-in note, and never asks for the catalogue, when this browser cannot change things', async () => {
-    serve({ catalog: CATALOG, canChange: false });
+describe('PresetsPanel without a key or a list', () => {
+  it('asks for an OpenRouter key, without a way to dismiss it, and links to the form that takes it', async () => {
+    serve({
+      providers: [{ id: 1, type: 'openrouter', name: 'OpenRouter', api_key_set: false }],
+      catalog: [],
+      catalogError: 'Add an OpenRouter API key under Settings, Providers first.',
+      items: [],
+    });
     renderSection();
-    expect(await screen.findByText('Log in to manage presets.')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Presets' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New preset' })).toBeNull();
-    expect(calls('api/presets/catalog')).toHaveLength(0);
-    expect(calls('api/presets/state')).toHaveLength(0);
+    const panel = within(await screen.findByRole('region', { name: 'Presets' }));
+    expect(await panel.findByText('Add an OpenRouter API key')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+    // the sync's own complaint says the same thing, so it is not shown as well
+    expect(panel.queryByText(/under Settings, Providers first/)).toBeNull();
+    expect(panel.getByRole('link', { name: 'Add the key' })).toHaveAttribute(
+      'href',
+      '/settings/providers?edit=openrouter',
+    );
+    expect(panel.getByRole('button', { name: 'New preset' })).toBeDisabled();
   });
 
-  it('shows the log-in note instead of an error when the catalogue answers 401, and does not ask again', async () => {
-    serve({ catalog: { status: 401 } });
+  it('takes the operator to the OpenRouter form when the link is followed', async () => {
+    serve({ providers: [], catalog: [], items: [] });
+    const user = userEvent.setup();
     renderSection();
-    expect(await screen.findByText('Log in to manage presets.')).toBeInTheDocument();
-    expect(screen.queryByText(/Not authenticated/)).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Presets' })).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(calls('api/presets/catalog')).toHaveLength(1);
+    await user.click(await screen.findByRole('link', { name: 'Add the key' }));
+    expect(await screen.findByText('providers page')).toBeInTheDocument();
+  });
+
+  it('turns New preset off and says why when the list cannot be read', async () => {
+    serve({ catalog: [], catalogError: 'Could not read your presets from OpenRouter: timed out', items: [] });
+    renderSection();
+    const button = await screen.findByRole('button', { name: 'New preset' });
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(
+      screen.getByText('New preset is off: Could not read your presets from OpenRouter: timed out'),
+    ).toBeInTheDocument();
   });
 });

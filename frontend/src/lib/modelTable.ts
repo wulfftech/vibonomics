@@ -176,11 +176,30 @@ function preferredOffer(consoleRow: EnrichedModel, goRow: EnrichedModel): 'conso
   return 'console';
 }
 
+export interface RunEstimate {
+  /** USD for the models and the judge, counting only what has a price. */
+  total: number;
+  /** Models with no $/task, left out of the total. */
+  unpriced: number;
+  /** Whether the judge's cost is in the total. */
+  judgePriced: boolean;
+}
+
+/**
+ * What a test run should cost before it starts: each model's $/task for each task, plus the judge grading every
+ * answer at its own $/task. A rough figure from the table's $/task, not a quote: real runs differ by answer length.
+ */
+export function estimateRunCost(perTask: (number | null)[], judgePerTask: number | null, tasks: number): RunEstimate {
+  const priced = perTask.filter((cost): cost is number => cost !== null);
+  const models = priced.reduce((sum, cost) => sum + cost * tasks, 0);
+  const judge = judgePerTask === null ? 0 : judgePerTask * tasks * perTask.length;
+  return { total: models + judge, unpriced: perTask.length - priced.length, judgePriced: judgePerTask !== null };
+}
+
 // -- filtering -------------------------------------------------------------------------------
 
 export const QUICK_FILTERS = [
   { value: 'free', label: 'Free' },
-  { value: 'best', label: 'Best value' },
   { value: 'new', label: 'New' },
   { value: 'discounted', label: 'Discounted' },
   { value: 'scored', label: 'Scored' },
@@ -260,20 +279,28 @@ export const DEFAULT_FILTERS: ModelFilters = {
   groupBy: 'none',
   profileId: null,
   minContext: 0,
-  sort: { key: 'score', dir: 'desc' },
+  sort: { key: 'value', dir: 'desc' },
 };
 
 /** localStorage key the Models page keeps its filters under. */
-export const MODEL_FILTERS_KEY = 'vibonomics.models.filters';
+export const MODEL_FILTERS_KEY = 'vibonomics.models.filters.v2';
 
 /** Repairs filters read back from localStorage (an older build may have stored other values). */
 export function sanitizeFilters(filters: ModelFilters): ModelFilters {
   const chips = new Set<string>(QUICK_FILTERS.map((chip) => chip.value));
   const groups = new Set<string>(GROUP_OPTIONS.map((group) => group.value));
   const sortKeys = new Set<string>(SORT_KEYS);
+  const storedChips: unknown[] = Array.isArray(filters.chips) ? filters.chips : [];
+  // Older builds had a "Best value" chip, which was a sort on value plus the Scored filter. A stored one turns into
+  // exactly that, so the table a returning visitor sees does not change.
+  const bestValue = storedChips.includes('best');
+  const kept = storedChips.filter((chip): chip is QuickFilter => typeof chip === 'string' && chips.has(chip));
+  if (bestValue && !kept.includes('scored')) {
+    kept.push('scored');
+  }
   return {
     search: typeof filters.search === 'string' ? filters.search : '',
-    chips: Array.isArray(filters.chips) ? filters.chips.filter((chip) => chips.has(chip)) : [],
+    chips: kept,
     nonBatchOnly: typeof filters.nonBatchOnly === 'boolean' ? filters.nonBatchOnly : DEFAULT_FILTERS.nonBatchOnly,
     hideRestricted:
       typeof filters.hideRestricted === 'boolean' ? filters.hideRestricted : DEFAULT_FILTERS.hideRestricted,
@@ -281,11 +308,57 @@ export function sanitizeFilters(filters: ModelFilters): ModelFilters {
     groupBy: groups.has(filters.groupBy) ? filters.groupBy : 'none',
     profileId: typeof filters.profileId === 'string' ? filters.profileId : null,
     minContext: typeof filters.minContext === 'number' ? filters.minContext : 0,
-    sort:
-      filters.sort && sortKeys.has(filters.sort.key) && (filters.sort.dir === 'asc' || filters.sort.dir === 'desc')
+    sort: bestValue
+      ? { key: 'value', dir: 'desc' }
+      : filters.sort && sortKeys.has(filters.sort.key) && (filters.sort.dir === 'asc' || filters.sort.dir === 'desc')
         ? filters.sort
         : DEFAULT_FILTERS.sort,
   };
+}
+
+/** Where builds before the value-first board kept the Models page filters. */
+export const OLD_MODEL_FILTERS_KEY = 'vibonomics.models.filters';
+
+/**
+ * Moves filters saved under the old key to `MODEL_FILTERS_KEY`, once. Those builds saved their own default sort
+ * (score, highest first) with everything else, so that sort is the old default rather than a choice, and becomes the
+ * new one (value, highest first); any other saved sort, and every other filter, is kept.
+ */
+export function migrateStoredFilters(storage: Storage = window.localStorage): void {
+  try {
+    const old = storage.getItem(OLD_MODEL_FILTERS_KEY);
+    if (old === null) {
+      return;
+    }
+    if (storage.getItem(MODEL_FILTERS_KEY) === null) {
+      const parsed: unknown = JSON.parse(old);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        const filters = parsed as Partial<ModelFilters>;
+        if (filters.sort?.key === 'score' && filters.sort.dir === 'desc') {
+          filters.sort = { ...DEFAULT_FILTERS.sort };
+        }
+        storage.setItem(MODEL_FILTERS_KEY, JSON.stringify(filters));
+      }
+    }
+    storage.removeItem(OLD_MODEL_FILTERS_KEY);
+  } catch {
+    // Unreadable or private storage: the page starts from the defaults.
+  }
+}
+
+/**
+ * How many filters differ from the defaults, for the "Filters (n)" button on a phone. Search stays outside that
+ * button and the usage profile is a lens rather than a filter, so neither counts.
+ */
+export function activeFilterCount(filters: ModelFilters, showHideRestricted: boolean): number {
+  return (
+    filters.chips.length +
+    (filters.providers.length > 0 ? 1 : 0) +
+    (filters.groupBy !== 'none' ? 1 : 0) +
+    (filters.minContext > 0 ? 1 : 0) +
+    (filters.nonBatchOnly !== DEFAULT_FILTERS.nonBatchOnly ? 1 : 0) +
+    (showHideRestricted && filters.hideRestricted ? 1 : 0)
+  );
 }
 
 /** Whether an enabled OpenCode provider (Console or Go) has an API key. Never reads a key, only the `*_set` flag. */
@@ -311,7 +384,6 @@ function matchesChip(model: EnrichedModel, chip: QuickFilter): boolean {
   switch (chip) {
     case 'free':
       return row.is_free;
-    case 'best':
     case 'scored':
       return row.scores.composite !== null && row.scores.composite !== undefined;
     case 'new':
@@ -346,9 +418,33 @@ export function visibleModels(models: EnrichedModel[], filters: ModelFilters): E
 
 // -- sorting ---------------------------------------------------------------------------------
 
-/** The sort the table actually applies: "Best value" forces value, best first. */
-export function effectiveSort(filters: ModelFilters): SortState {
-  return filters.chips.includes('best') ? { key: 'value', dir: 'desc' } : filters.sort;
+/** The sort after a click on a column header: the same column flips direction, another starts at its default. */
+export function nextSort(current: SortState, key: SortKey): SortState {
+  return { key, dir: current.key === key ? (current.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key) };
+}
+
+const SORT_NAMES: Record<SortKey, [asc: string, desc: string]> = {
+  name: ['A to Z by name', 'Z to A by name'],
+  provider: ['A to Z by provider', 'Z to A by provider'],
+  blended: ['cheapest blended price first', 'dearest blended price first'],
+  taskCost: ['cheapest per task first', 'dearest per task first'],
+  intelligence: ['lowest intelligence first', 'highest intelligence first'],
+  coding: ['lowest coding score first', 'highest coding score first'],
+  agentic: ['lowest agentic score first', 'highest agentic score first'],
+  score: ['lowest score first', 'highest score first'],
+  value: ['worst value first', 'best value first'],
+  context: ['smallest context first', 'largest context first'],
+  release: ['oldest release first', 'newest release first'],
+  firstSeen: ['first seen longest ago first', 'most recently seen first'],
+};
+
+/** Keys whose order depends on the usage profile, so the count line names it. */
+const PROFILE_SORTS: ReadonlySet<SortKey> = new Set(['blended', 'taskCost', 'value']);
+
+/** "best value first for Agentic coding", for the line under the table. */
+export function describeSort(sort: SortState, profileName?: string): string {
+  const text = SORT_NAMES[sort.key][sort.dir === 'asc' ? 0 : 1];
+  return profileName && PROFILE_SORTS.has(sort.key) ? `${text} for ${profileName}` : text;
 }
 
 export function sortValue(model: EnrichedModel, key: SortKey): number | string | null {

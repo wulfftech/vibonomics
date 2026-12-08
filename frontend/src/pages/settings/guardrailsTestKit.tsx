@@ -60,4 +60,4 @@ export async function choose(user: User, label: string, mode: 'Leave' | 'Set' | 
 /** What the page last saved for the first preset's guardrails. */
 export const saved = () => savedPresets()?.items[0].guardrails;
 
-export const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save' }));
+export const save = (user: User) => user.click(screen.getByRole('button', { name: /^Save/ }));

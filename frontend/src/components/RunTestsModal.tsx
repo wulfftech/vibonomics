@@ -22,7 +22,9 @@ import { useJudges, useStartRun, useSuites } from '../api/evals';
 import { useSettings } from '../api/settings';
 import { useSystemStatus } from '../api/system';
 import type { ModelRow } from '../api/types';
+import { money } from '../lib/format';
 import { judgeLabel, judgeValue, parseJudge } from '../lib/judges';
+import { estimateRunCost } from '../lib/modelTable';
 import { ErrorState, LoadingState } from './DataState';
 
 const MAX_TARGETS = 25;
@@ -39,12 +41,15 @@ const CATEGORY_COLORS: Record<string, string> = {
 export function RunTestsModal({
   opened,
   targets,
+  costPerTask,
   onRemove,
   onClose,
   onStarted,
 }: {
   opened: boolean;
   targets: ModelRow[];
+  /** The $/task the Models table shows for an offer, for the estimate before Start; null when it has no price. */
+  costPerTask?: (providerId: number, modelId: string) => number | null;
   onRemove: (id: number) => void;
   onClose: () => void;
   onStarted: (runId: number) => void;
@@ -84,6 +89,22 @@ export function RunTestsModal({
     [judges.data, judgeChoice],
   );
 
+  const estimate = useMemo(
+    () =>
+      costPerTask
+        ? estimateRunCost(
+            targets.map((row) => (row.is_free ? 0 : costPerTask(row.provider_id, row.model_id))),
+            selectedJudge
+              ? selectedJudge.is_free
+                ? 0
+                : costPerTask(selectedJudge.provider_id, selectedJudge.model_id)
+              : null,
+            selectedTasks.length,
+          )
+        : null,
+    [costPerTask, targets, selectedJudge, selectedTasks.length],
+  );
+
   const tooMany = targets.length > MAX_TARGETS;
   const sandboxDisabled = system.data?.sandbox_mode === 'disabled';
 
@@ -111,7 +132,16 @@ export function RunTestsModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Test selected models" size="lg" fullScreen={mobile}>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title="Test selected models"
+      size="lg"
+      centered
+      fullScreen={mobile}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+      styles={{ title: { fontWeight: 700 } }}
+    >
       <Stack gap="md">
         <Stack gap={4}>
           <Text size="sm" fw={500}>
@@ -234,7 +264,27 @@ export function RunTestsModal({
         )}
 
         <Alert color="blue" icon={<Info size={16} />}>
-          Tests make real API calls billed to your provider keys. Free models cost nothing.
+          <Stack gap={4}>
+            {estimate !== null && targets.length > 0 && selectedTasks.length > 0 && (
+              <Text size="sm" fw={600}>
+                About {money(estimate.total)} for {selectedTasks.length} {selectedTasks.length === 1 ? 'task' : 'tasks'}{' '}
+                × {targets.length} {targets.length === 1 ? 'model' : 'models'}
+                {estimate.judgePriced ? ', judge included' : ''}
+              </Text>
+            )}
+            <Text size="sm">
+              {estimate !== null && targets.length > 0 && selectedTasks.length > 0
+                ? 'An estimate from each model’s $/task on the Models page; real costs vary with the length of the answers. '
+                : ''}
+              {estimate !== null && estimate.unpriced > 0
+                ? `${estimate.unpriced} ${estimate.unpriced === 1 ? 'model has' : 'models have'} no price and ${estimate.unpriced === 1 ? 'is' : 'are'} not counted. `
+                : ''}
+              {estimate !== null && !estimate.judgePriced && judgeChoice !== null
+                ? 'The judge has no price and is not counted. '
+                : ''}
+              Tests make real API calls billed to your provider keys. Free models cost nothing.
+            </Text>
+          </Stack>
         </Alert>
 
         <Group justify="flex-end">

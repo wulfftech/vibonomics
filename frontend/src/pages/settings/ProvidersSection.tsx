@@ -21,8 +21,10 @@ import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { CircleAlert, ExternalLink, Lock, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useEventStream } from '../../api/eventStream';
 import {
+  providerFor,
   useCreateProvider,
   useDeleteProvider,
   useProviders,
@@ -35,6 +37,7 @@ import {
 import type { ProviderOut, ProviderTypeOut } from '../../api/types';
 import { EmptyState, ErrorState, LoadingState } from '../../components/DataState';
 import { ProviderDot } from '../../components/ProviderDot';
+import { TipTarget } from '../../components/TipTarget';
 import { tone } from '../../lib/tone';
 import { SecretInput } from '../../components/SecretInput';
 import { DASH, relativeTime } from '../../lib/format';
@@ -51,9 +54,11 @@ function BalanceSupportBadge({ support, note }: { support: string; note: string 
   const entry = BALANCE_LABELS[support] ?? { label: support, color: 'gray' };
   return (
     <Tooltip label={note || 'No balance API'} multiline maw={300} withArrow>
-      <Badge size="sm" variant="light" color={entry.color}>
-        {entry.label}
-      </Badge>
+      <TipTarget>
+        <Badge size="md" variant="light" color={entry.color}>
+          {entry.label}
+        </Badge>
+      </TipTarget>
     </Tooltip>
   );
 }
@@ -62,21 +67,23 @@ function KeyBadge({ provider, envVar }: { provider: ProviderOut; envVar: string 
   if (provider.api_key_locked) {
     return (
       <Tooltip label={`Set by the environment variable ${envVar ?? ''}`.trim()} withArrow>
-        <Badge size="sm" variant="light" color="green" leftSection={<Lock size={10} />}>
-          Set by env
-        </Badge>
+        <TipTarget>
+          <Badge size="md" variant="light" color="green" leftSection={<Lock size={12} />}>
+            Set by env
+          </Badge>
+        </TipTarget>
       </Tooltip>
     );
   }
   if (provider.api_key_set) {
     return (
-      <Badge size="sm" variant="light" color="green">
+      <Badge size="md" variant="light" color="green">
         Key {provider.api_key_hint ?? ''}
       </Badge>
     );
   }
   return (
-    <Badge size="sm" variant="light" color="gray">
+    <Badge size="md" variant="light" color="gray">
       No key
     </Badge>
   );
@@ -109,7 +116,8 @@ function ProviderForm({
   const { markRequested } = useEventStream();
 
   const [name, setName] = useState(provider?.name ?? type.name);
-  const [enabled, setEnabled] = useState(provider?.enabled ?? true);
+  // Enabled is switched in the table row, where it saves at once; a new provider starts enabled.
+  const enabled = provider?.enabled ?? true;
   const [baseUrl, setBaseUrl] = useState(provider?.base_url ?? '');
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [mgmtKey, setMgmtKey] = useState<string | null>(null);
@@ -167,7 +175,6 @@ function ProviderForm({
           id: provider.id,
           body: {
             name: name.trim() || null,
-            enabled,
             base_url: baseUrl.trim(),
             options: optionPayload(),
             api_key: provider.api_key_locked ? null : apiKey,
@@ -186,7 +193,6 @@ function ProviderForm({
         {type.description}
       </Text>
       <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
-      <Switch label="Enabled" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />
       <TextInput
         label="Base URL"
         required={type.custom}
@@ -226,7 +232,7 @@ function ProviderForm({
           label={type.mgmt_key_label}
           description={
             <>
-              {type.mgmt_key_help ? `${type.mgmt_key_help} ` : ''}Or set <Code>{type.env_mgmt_key}</Code>.
+              {type.mgmt_key_help ?? ''} Or set <Code>{type.env_mgmt_key}</Code>.
             </>
           }
           stored={provider?.mgmt_key_set ?? false}
@@ -256,6 +262,9 @@ function ProviderForm({
           onChange={setExtraKey}
         />
       )}
+      <Text size="xs" c="dimmed" mt={-8}>
+        Keys are encrypted at rest and never shown again.
+      </Text>
       {type.options.map((option) => (
         <TextInput
           key={option.key}
@@ -276,8 +285,8 @@ function ProviderForm({
         </Text>
       )}
       {save.error && (
-        <Alert color="red" icon={<CircleAlert size={16} />}>
-          {save.error.message}
+        <Alert color="red" icon={<CircleAlert size={16} />} title="Not saved">
+          {save.error.message} Check the fields above and save again; nothing was changed.
         </Alert>
       )}
       {tested && (
@@ -343,6 +352,34 @@ function ProviderForm({
   );
 }
 
+/** The line under a provider's name: its type when the name doesn't already say it, and a Base URL override. */
+function subline(provider: ProviderOut, type: ProviderTypeOut | undefined): string {
+  const typeName = type?.name ?? provider.type;
+  const parts = [
+    typeName.trim().toLowerCase() === provider.name.trim().toLowerCase() ? null : typeName,
+    provider.base_url,
+  ];
+  return parts.filter((part) => part !== null && part !== '').join(' · ');
+}
+
+type FormTarget = { provider: ProviderOut | null; type: string };
+
+/** The form `?edit=` asks for: the row with that id or of that type, else the Add form for that type, else none. */
+function linkedForm(
+  edit: string | null,
+  rows: ProviderOut[] | undefined,
+  types: ProviderTypeOut[] | undefined,
+): FormTarget | null {
+  if (edit === null || rows === undefined || types === undefined) {
+    return null;
+  }
+  const row = providerFor(rows, edit);
+  if (row !== undefined) {
+    return { provider: row, type: row.type };
+  }
+  return types.some((t) => t.type === edit) ? { provider: null, type: edit } : null;
+}
+
 /**
  * One table row. It owns its mutations: a mutation shared by every row reports only its latest call, so a
  * second click elsewhere would swallow the first row's result.
@@ -369,22 +406,35 @@ function ProviderRow({
             {provider.name}
           </Text>
         </Group>
-        <Text size="xs" c="dimmed">
-          {type?.name ?? provider.type}
-          {provider.base_url ? ` · ${provider.base_url}` : ''}
-        </Text>
+        {subline(provider, type) !== '' && (
+          <Text size="xs" c="dimmed">
+            {subline(provider, type)}
+          </Text>
+        )}
       </Table.Td>
       <Table.Td>
         <Switch
           aria-label={`Enable ${provider.name}`}
           checked={provider.enabled}
           disabled={update.isPending}
-          onChange={(event) =>
+          onChange={(event) => {
+            const on = event.currentTarget.checked;
             update.mutate(
-              { id: provider.id, body: { enabled: event.currentTarget.checked } },
-              { onError: (error) => notifications.show({ message: error.message, color: 'red' }) },
-            )
-          }
+              { id: provider.id, body: { enabled: on } },
+              {
+                onSuccess: () =>
+                  notifications.show({
+                    message: `${provider.name} ${on ? 'enabled' : 'disabled'}.`,
+                    color: 'green',
+                  }),
+                onError: (error) =>
+                  notifications.show({
+                    message: `Could not ${on ? 'enable' : 'disable'} ${provider.name}: ${error.message}`,
+                    color: 'red',
+                  }),
+              },
+            );
+          }}
         />
       </Table.Td>
       <Table.Td>
@@ -399,9 +449,11 @@ function ProviderRow({
             maw={360}
             withArrow
           >
-            <Badge size="sm" variant="light" color={statusColor(provider.last_refresh_status)}>
-              {statusLabel(provider.last_refresh_status)}
-            </Badge>
+            <TipTarget>
+              <Badge size="md" variant="light" color={statusColor(provider.last_refresh_status)}>
+                {statusLabel(provider.last_refresh_status)}
+              </Badge>
+            </TipTarget>
           </Tooltip>
         ) : (
           <Text size="sm" c="dimmed">
@@ -436,7 +488,11 @@ function ProviderRow({
                 {
                   onSuccess: (result) =>
                     notifications.show({ message: result.message, color: result.ok ? 'green' : 'red' }),
-                  onError: (error) => notifications.show({ message: error.message, color: 'red' }),
+                  onError: (error) =>
+                    notifications.show({
+                      message: `Could not test ${provider.name}: ${error.message} Try again.`,
+                      color: 'red',
+                    }),
                 },
               )
             }
@@ -460,29 +516,52 @@ export function ProvidersSection() {
   const providers = useProviders();
   const types = useProviderTypes();
   const remove = useDeleteProvider();
+  const [params, setParams] = useSearchParams();
+  const edit = params.get('edit');
 
   const [picking, setPicking] = useState(false);
   const [pickedType, setPickedType] = useState<string | null>(null);
-  const [form, setForm] = useState<{ provider: ProviderOut | null; type: string } | null>(null);
+  const [form, setForm] = useState<FormTarget | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProviderOut | null>(null);
 
   const typeList = types.data ?? [];
   const typeOf = (type: string) => typeList.find((t) => t.type === type);
-  const formType = form ? typeOf(form.type) : undefined;
   const rows = providers.data ?? [];
+
+  // `?edit=openrouter` (a type) or `?edit=7` (an id) opens that provider's form, or the Add form for a type that has no
+  // row yet. Other pages link here to say "add the key". The address holds it until the form is closed.
+  const linked = linkedForm(edit, providers.data, types.data);
+  const shown = form ?? linked;
+  const shownType = shown ? typeOf(shown.type) : undefined;
+  const closeForm = () => {
+    setForm(null);
+    if (edit !== null) {
+      setParams(
+        (old) => {
+          const next = new URLSearchParams(old);
+          next.delete('edit');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  };
 
   return (
     <Stack gap="lg">
       <Stack gap={4}>
-        <Title order={3}>Providers</Title>
-        <Text size="sm" c="dimmed">
+        <Title order={2} size="h3">
+          Providers
+        </Title>
+        <Text size="sm" c="dimmed" maw="65ch">
           The APIs Vibonomics reads models, prices and balances from. Public catalogues work without a key; a key adds
-          live model lists, balances and testing. Keys are encrypted at rest and never sent back to the browser.
+          live model lists, balances and testing.
         </Text>
       </Stack>
 
       <Group justify="flex-end">
         <Button
+          variant="light"
           leftSection={<Plus size={16} />}
           onClick={() => {
             setPickedType(null);
@@ -494,12 +573,19 @@ export function ProvidersSection() {
       </Group>
 
       {providers.isPending && <LoadingState />}
-      {providers.isError && <ErrorState message={providers.error.message} />}
+      {providers.isError && (
+        <ErrorState
+          subject="the providers"
+          message={`${providers.error.message} Retry, or reload the page.`}
+          onRetry={() => void providers.refetch()}
+          retrying={providers.isFetching}
+        />
+      )}
       {providers.data && rows.length === 0 && <EmptyState message="No providers yet." />}
 
       {rows.length > 0 && (
         <Card withBorder padding="md">
-          <Table.ScrollContainer minWidth={900}>
+          <Table.ScrollContainer minWidth={940}>
             <Table verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
@@ -508,7 +594,7 @@ export function ProvidersSection() {
                   <Table.Th w={140}>Key</Table.Th>
                   <Table.Th w={80}>Models</Table.Th>
                   <Table.Th w={140}>Last refresh</Table.Th>
-                  <Table.Th w={140}>Balance API</Table.Th>
+                  <Table.Th w={180}>Balance API</Table.Th>
                   <Table.Th w={210} />
                 </Table.Tr>
               </Table.Thead>
@@ -534,7 +620,14 @@ export function ProvidersSection() {
       <Modal opened={picking} onClose={() => setPicking(false)} title="Add a provider" size="lg" fullScreen={mobile}>
         <Stack gap="md">
           {types.isPending && <LoadingState />}
-          {types.isError && <ErrorState message={types.error.message} />}
+          {types.isError && (
+            <ErrorState
+              subject="the provider types"
+              message={`${types.error.message} Retry, or reload the page.`}
+              onRetry={() => void types.refetch()}
+              retrying={types.isFetching}
+            />
+          )}
           <ScrollArea.Autosize mah="60vh" offsetScrollbars>
             <Radio.Group value={pickedType ?? ''} onChange={setPickedType} aria-label="Provider type">
               <Stack gap="sm">
@@ -576,18 +669,18 @@ export function ProvidersSection() {
       </Modal>
 
       <Modal
-        opened={form !== null && formType !== undefined}
-        onClose={() => setForm(null)}
-        title={form?.provider ? `Edit ${form.provider.name}` : `Add ${formType?.name ?? 'provider'}`}
+        opened={shown !== null && shownType !== undefined}
+        onClose={closeForm}
+        title={shown?.provider ? `Edit ${shown.provider.name}` : `Add ${shownType?.name ?? 'provider'}`}
         size="lg"
         fullScreen={mobile}
       >
-        {form !== null && formType !== undefined && (
+        {shown !== null && shownType !== undefined && (
           <ProviderForm
-            key={form.provider?.id ?? form.type}
-            provider={form.provider}
-            type={formType}
-            onClose={() => setForm(null)}
+            key={shown.provider?.id ?? shown.type}
+            provider={shown.provider}
+            type={shownType}
+            onClose={closeForm}
           />
         )}
       </Modal>
@@ -606,7 +699,7 @@ export function ProvidersSection() {
           )}
           {remove.error && (
             <Text size="sm" style={{ color: tone('red') }}>
-              {remove.error.message}
+              Not deleted: {remove.error.message} Try again, or close this and reload the page.
             </Text>
           )}
           <Group justify="flex-end">

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -26,7 +26,7 @@ async function editMinimumScore(user: ReturnType<typeof userEvent.setup>, value:
   await user.type(field, value);
 }
 
-describe('OpenRouterSection preview and apply', () => {
+describe('Presets page preview and apply', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     localStorage.clear();
@@ -108,7 +108,7 @@ describe('OpenRouterSection preview and apply', () => {
     await editMinimumScore(user, '80');
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     await screen.findByText('Unsaved settings');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByText(/made from settings that were not saved/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply this plan' })).toBeDisabled();
   });
@@ -160,7 +160,7 @@ describe('OpenRouterSection preview and apply', () => {
   });
 });
 
-describe('OpenRouterSection save', () => {
+describe('Presets page save', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     localStorage.clear();
@@ -173,8 +173,8 @@ describe('OpenRouterSection save', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    expect(screen.getByText('Saving also sends the update to OpenRouter.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('button', { name: 'Save and write to OpenRouter' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => expect(calls('api/presets/apply')).toHaveLength(1));
     expect(sentTo('api/presets/apply')).toEqual({ slug: SLUG, digest: 'abc123' });
@@ -190,8 +190,8 @@ describe('OpenRouterSection save', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    expect(screen.queryByText('Saving also sends the update to OpenRouter.')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('button', { name: 'Save and write to OpenRouter' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items[0].min_score).toBe(80));
     expect(calls('api/presets/plan')).toHaveLength(0);
     expect(calls('api/presets/apply')).toHaveLength(0);
@@ -204,7 +204,7 @@ describe('OpenRouterSection save', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(1));
     expect(await screen.findAllByText('Already up to date.')).not.toHaveLength(0);
     expect(calls('api/presets/apply')).toHaveLength(0);
@@ -221,9 +221,78 @@ describe('OpenRouterSection save', () => {
     await user.click(screen.getByRole('button', { name: /^vibonomics-second/ }));
     await screen.findByRole('heading', { name: 'vibonomics-second' });
     // the neighbour is unchanged, so saving from its page saves the edit but sends nothing for it
-    expect(screen.queryByText('Saving also sends the update to OpenRouter.')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('button', { name: 'Save and write to OpenRouter' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(savedPresets()?.items.map((i) => i.min_score)).toEqual([80, 60]));
     expect(calls('api/presets/plan')).toHaveLength(0);
+  });
+});
+
+describe('Presets page Save label', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    localStorage.clear();
+    open();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('names the write on the Save button when saving would send the update, and counts the changes', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderSection();
+    await editMinimumScore(user, '80');
+    const bar = within(screen.getByRole('region', { name: 'Unsaved changes' }));
+    expect(bar.getByText('1 unsaved change')).toBeInTheDocument();
+    expect(bar.getByRole('button', { name: 'Save and write to OpenRouter' })).toBeEnabled();
+    expect(bar.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
+  });
+
+  it('keeps the plain Save while writing is switched off', async () => {
+    serve({ items: [item({ enabled: false })] });
+    const user = userEvent.setup();
+    renderSection();
+    await editMinimumScore(user, '80');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save and write to OpenRouter' })).toBeNull();
+  });
+});
+
+describe('Presets page addresses', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens the preset an address names', async () => {
+    serve({
+      items: [item(), item({ slug: 'vibonomics-second' })],
+      catalog: [live(SLUG, { managed: true, name: 'Best value' }), live('vibonomics-second', { managed: true })],
+    });
+    renderSection('/presets/vibonomics-second');
+    expect(await screen.findByRole('heading', { level: 2, name: 'vibonomics-second' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^vibonomics-second/ })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('keeps an edit to one preset while another is opened, since one draft holds them all', async () => {
+    serve({
+      items: [item(), item({ slug: 'vibonomics-second' })],
+      catalog: [live(SLUG, { managed: true }), live('vibonomics-second', { managed: true })],
+    });
+    const user = userEvent.setup();
+    renderSection(`/presets/${SLUG}`);
+    await editMinimumScore(user, '80');
+    await user.click(screen.getByRole('button', { name: /^vibonomics-second/ }));
+    await screen.findByRole('heading', { name: 'vibonomics-second' });
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${SLUG}`) }));
+    expect(await screen.findByLabelText('Minimum score')).toHaveValue('80');
+  });
+
+  it('gives the page an h1 and the open preset an h2', async () => {
+    serve();
+    open();
+    renderSection();
+    expect(screen.getByRole('heading', { level: 1, name: 'Presets' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: SLUG })).toBeInTheDocument();
   });
 });

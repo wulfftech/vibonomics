@@ -4,8 +4,9 @@ The full reference for the preset manager. The [README](../README.md#best-value-
 
 A preset is a named bundle of model and routing settings that any client selects with
 `model: "@preset/<slug>"`. Vibonomics can keep presets pointed at the best value of the day, so a harness
-that cannot pin a provider still follows them. Turn it on under **Settings → Providers → OpenRouter**, the
-second row of tabs under Providers, where settings that belong to one provider live.
+that cannot pin a provider still follows them. Presets have their own **Presets** page in the navigation; the
+OpenRouter keys they need are under **Settings → Providers**. A visitor to an instance that is open to read sees
+each managed preset's address there and the model it last pointed at, without the editor.
 
 ## How it works
 

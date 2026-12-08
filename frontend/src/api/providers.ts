@@ -3,8 +3,22 @@ import { api } from './client';
 import { keys } from './keys';
 import type { ProviderIn, ProviderTestOverride, ProviderUpdate } from './types';
 
-export function useProviders() {
-  return useQuery({ queryKey: keys.providers, queryFn: () => api.get('/api/providers') });
+/** The configured providers. `enabled` is false where only an operator would use the answer. */
+export function useProviders(enabled = true) {
+  return useQuery({ queryKey: keys.providers, queryFn: () => api.get('/api/providers'), enabled });
+}
+
+/** The provider rows of one type, or the row with this id: what `?edit=` in a Settings address names. */
+export function providerFor<T extends { id: number; type: string }>(rows: readonly T[], edit: string): T | undefined {
+  const id = /^\d+$/.test(edit) ? Number(edit) : null;
+  return rows.find((row) => (id !== null ? row.id === id : row.type === edit));
+}
+
+/** Whether an OpenRouter row has an API key, so the preset list can be read. Undefined while that is not known. */
+export function hasOpenRouterKey(
+  rows: readonly { type: string; api_key_set: boolean }[] | undefined,
+): boolean | undefined {
+  return rows === undefined ? undefined : rows.some((row) => row.type === 'openrouter' && row.api_key_set);
 }
 
 export function useProviderTypes() {

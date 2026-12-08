@@ -15,7 +15,6 @@ import {
   Table,
   Text,
   Title,
-  Tooltip,
   UnstyledButton,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -28,6 +27,7 @@ import { compactCount, dateTime, DASH, duration, integer, money, relativeTime } 
 import { isGraded, statusColor, statusLabel } from '../lib/status';
 import { ScoreNumber } from './models/cells';
 import { ChangeOnly } from './ChangeOnly';
+import { Tip } from './models/Tip';
 import { EmptyState, ErrorState, LoadingState } from './DataState';
 import { TranscriptViewer } from './TranscriptViewer';
 
@@ -125,16 +125,15 @@ function TargetSummaryCard({
           </Text>
         </Group>
         {lowCoverage && (
-          <Tooltip
-            multiline
+          <Tip
             maw={320}
-            withArrow
+            style={{ alignSelf: 'flex-start' }}
             label={`Only ${scored} of ${tasks} tasks were scored; the rest errored or had no grade. This score rests on a small sample, so do not compare it with a model that completed them all.`}
           >
-            <Badge size="xs" variant="light" color="yellow" w="fit-content" style={{ cursor: 'help' }}>
+            <Badge size="xs" variant="light" color="yellow" w="fit-content">
               Low coverage · {scored} of {tasks} scored
             </Badge>
-          </Tooltip>
+          </Tip>
         )}
         {notRun && (
           <Text size="xs" c="dimmed">
@@ -146,19 +145,18 @@ function TargetSummaryCard({
           {tokens !== null ? `${compactCount(tokens)} tokens` : DASH}
         </Text>
         {(errored > 0 || ungraded > 0) && (
-          <Tooltip
-            multiline
+          <Tip
             maw={320}
-            withArrow
+            style={{ alignSelf: 'flex-start' }}
             label="These tasks have no grade, so they are left out of the score rather than averaged in as zero. Expand a row to see why."
           >
-            <Text size="xs" c="dimmed" style={{ cursor: 'help' }}>
+            <Text size="xs" c="dimmed">
               {[errored > 0 ? `${errored} errored` : null, ungraded > 0 ? `${ungraded} ungraded` : null]
                 .filter(Boolean)
                 .join(' · ')}{' '}
               — not scored
             </Text>
-          </Tooltip>
+          </Tip>
         )}
         {assessment && (
           <Spoiler maxHeight={60} showLabel="More" hideLabel="Less">
@@ -566,7 +564,15 @@ export function TestRunsModal({
 }) {
   const mobile = useMediaQuery('(max-width: 48em)');
   return (
-    <Modal opened={opened} onClose={onClose} title="Test runs" size="90rem" fullScreen={mobile}>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title="Test runs"
+      size="90rem"
+      fullScreen={mobile}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+      styles={{ title: { fontWeight: 700 } }}
+    >
       {opened && <RunsBody key={initialRunId ?? 'latest'} initialRunId={initialRunId} />}
     </Modal>
   );

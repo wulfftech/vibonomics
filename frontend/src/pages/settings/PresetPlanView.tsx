@@ -1,10 +1,16 @@
-import { Alert, Badge, Button, Code, Collapse, Group, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Code, Collapse, Group, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment } from 'react';
 import { CopyIconButton } from '../../components/CopyIconButton';
+import { TipTarget } from '../../components/TipTarget';
 import { DASH, discountLabel, money } from '../../lib/format';
-import { openRouterPresetUrl } from '../../lib/presets';
+import {
+  openRouterPresetUrl,
+  isInformationalWarning,
+  SCORE_PER_DOLLAR,
+  SCORE_PER_DOLLAR_HELP,
+} from '../../lib/presets';
 import type { PresetPlan } from '../../api/types';
 import { PlanGuardrails } from './PresetGuardrailsPlan';
 import { PresetLiveCheck } from './PresetLiveCheck';
@@ -90,11 +96,17 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
         )}
       </Stack>
 
-      {plan.warnings.map((warning) => (
-        <Alert key={warning} color="yellow" variant="light" py="xs">
-          {warning}
-        </Alert>
-      ))}
+      {plan.warnings.map((warning) =>
+        isInformationalWarning(warning) ? (
+          <Alert key={warning} color="gray" variant="light" py="xs">
+            {warning} This does not block the update.
+          </Alert>
+        ) : (
+          <Alert key={warning} color="yellow" variant="light" py="xs">
+            {warning}
+          </Alert>
+        ),
+      )}
 
       <PresetLiveCheck plan={plan} />
 
@@ -105,8 +117,8 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
           </Text>
           <Text size="sm">
             <ModelLink id={plan.pick.model_id} name={plan.pick.name} /> <Code>{plan.pick.model_id}</Code> scores{' '}
-            {plan.pick.score}, about {money(plan.pick.task_cost)} a task, {Math.round(plan.pick.value).toLocaleString()}{' '}
-            points per dollar.
+            {plan.pick.score}, about {money(plan.pick.task_cost)} a task: {Math.round(plan.pick.value).toLocaleString()}{' '}
+            score per $.
           </Text>
         </Stack>
       )}
@@ -124,7 +136,11 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
                   <Table.Th>Model</Table.Th>
                   <Table.Th>Score</Table.Th>
                   <Table.Th>Per task</Table.Th>
-                  <Table.Th>Value</Table.Th>
+                  <Table.Th>
+                    <Tooltip label={SCORE_PER_DOLLAR_HELP} multiline maw={300} withArrow>
+                      <TipTarget>{SCORE_PER_DOLLAR}</TipTarget>
+                    </Tooltip>
+                  </Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -265,12 +281,14 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
 
       {plan.runners_up.length > 0 && (
         <Stack gap={4}>
-          <Title order={6}>Next best by value</Title>
+          <Title order={4} size="h6">
+            Next best by value
+          </Title>
           <Text size="sm" c="dimmed">
             {plan.runners_up.map((c, i) => (
               <Fragment key={c.model_id}>
                 {i > 0 && ', '}
-                <ModelLink id={c.model_id} name={c.name} /> ({Math.round(c.value).toLocaleString()})
+                <ModelLink id={c.model_id} name={c.name} /> ({Math.round(c.value).toLocaleString()} score per $)
               </Fragment>
             ))}
           </Text>

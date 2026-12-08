@@ -1,10 +1,11 @@
 import { SegmentedControl, Stack, Title } from '@mantine/core';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { useProviders } from '../api/providers';
 import { useCanChange } from '../api/system';
 import { LoginCard } from '../components/LoginScreen';
+import { movedTo } from './settings/moved';
 import { BenchmarksSection } from './settings/BenchmarksSection';
 import { GeneralSection } from './settings/GeneralSection';
-import { OpenRouterSection } from './settings/OpenRouterSection';
 import { ProvidersSection } from './settings/ProvidersSection';
 import { RefreshSection } from './settings/RefreshSection';
 import { ScoringSection } from './settings/ScoringSection';
@@ -20,31 +21,35 @@ const SECTIONS = [
   { value: 'general', label: 'General' },
 ] as const;
 
-/** Settings that belong to one provider sit in a second row under Providers, so each provider can grow its own. */
-const PROVIDER_TABS = [
-  { value: 'all', label: 'All providers' },
-  { value: 'claude', label: 'Claude' },
-  { value: 'openrouter', label: 'OpenRouter' },
-] as const;
+/**
+ * Settings that belong to one kind of provider, beyond its keys. Each gets a tab in a second row under Providers once a
+ * provider of that type is configured, so the row only names what this instance has.
+ */
+/**
+ * Pages for one provider's extra settings. `always` keeps a page in the row when no provider of its type is
+ * configured: the Claude subscription takes status-line snapshots with no Anthropic provider at all.
+ */
+const PROVIDER_PAGES = [{ value: 'claude', label: 'Claude subscription', type: 'anthropic', always: true }] as const;
 
-/** Where a section that moved is now, so an old link or bookmark still lands somewhere. */
-const MOVED: Record<string, string> = {
-  subscription: '/settings/providers/claude',
-  presets: '/settings/providers/openrouter',
-};
+const ALL_PROVIDERS = 'all';
 
 type Section = (typeof SECTIONS)[number]['value'];
-type ProviderTab = (typeof PROVIDER_TABS)[number]['value'];
 
 export function SettingsPage() {
   const { section, sub } = useParams();
+  const { search } = useLocation();
   const navigate = useNavigate();
   const canChange = useCanChange();
+  const providers = useProviders(canChange);
   const active: Section = SECTIONS.find((s) => s.value === section)?.value ?? 'providers';
-  const providerTab: ProviderTab = PROVIDER_TABS.find((t) => t.value === sub)?.value ?? 'all';
+  const configured = new Set((providers.data ?? []).map((p) => p.type));
+  // A page asked for by its address is shown, and keeps its tab, even before the providers have loaded.
+  const pages = PROVIDER_PAGES.filter((p) => p.always || configured.has(p.type) || p.value === sub);
+  const providerTab = pages.find((p) => p.value === sub)?.value ?? ALL_PROVIDERS;
 
-  if (section !== undefined && section in MOVED) {
-    return <Navigate to={MOVED[section] ?? '/settings'} replace />;
+  const moved = movedTo(section, sub, search);
+  if (moved !== null) {
+    return <Navigate to={moved} replace />;
   }
 
   // A visitor to an instance that is open to read has no business here: every control on these pages changes
@@ -52,7 +57,9 @@ export function SettingsPage() {
   if (!canChange) {
     return (
       <Stack gap="lg">
-        <Title order={2}>Settings</Title>
+        <Title order={1} size="h2">
+          Settings
+        </Title>
         <LoginCard note="Settings are password protected. The rest of Vibonomics is open to read." />
       </Stack>
     );
@@ -60,7 +67,9 @@ export function SettingsPage() {
 
   return (
     <Stack gap="lg">
-      <Title order={2}>Settings</Title>
+      <Title order={1} size="h2">
+        Settings
+      </Title>
       <Stack gap="xs" align="flex-start" style={{ maxWidth: '100%' }}>
         <SegmentedControl
           value={active}
@@ -68,24 +77,27 @@ export function SettingsPage() {
             void navigate(`/settings/${value}`);
           }}
           data={SECTIONS.map((s) => ({ ...s }))}
+          aria-label="Settings section"
           style={{ maxWidth: '100%', overflowX: 'auto' }}
         />
-        {active === 'providers' && (
+        {active === 'providers' && pages.length > 0 && (
           <SegmentedControl
             size="xs"
             value={providerTab}
             onChange={(value) => {
-              void navigate(value === 'all' ? '/settings/providers' : `/settings/providers/${value}`);
+              void navigate(value === ALL_PROVIDERS ? '/settings/providers' : `/settings/providers/${value}`);
             }}
-            data={PROVIDER_TABS.map((t) => ({ ...t }))}
+            data={[
+              { value: ALL_PROVIDERS, label: 'All providers' },
+              ...pages.map((p) => ({ value: p.value, label: p.label })),
+            ]}
             aria-label="Provider settings"
             style={{ maxWidth: '100%', overflowX: 'auto' }}
           />
         )}
       </Stack>
-      {active === 'providers' && providerTab === 'all' && <ProvidersSection />}
+      {active === 'providers' && providerTab === ALL_PROVIDERS && <ProvidersSection />}
       {active === 'providers' && providerTab === 'claude' && <SubscriptionSection />}
-      {active === 'providers' && providerTab === 'openrouter' && <OpenRouterSection />}
       {active === 'benchmarks' && <BenchmarksSection />}
       {active === 'scoring' && <ScoringSection />}
       {active === 'refresh' && <RefreshSection />}

@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { configure, render, type RenderResult } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { vi, type Mock } from 'vitest';
 import {
   PRESET_DEFAULTS,
@@ -11,9 +12,9 @@ import {
   type PresetSettings,
   type PresetSlugState,
 } from '../../api/types';
-import { OpenRouterSection } from './OpenRouterSection';
+import { PresetsPage } from '../PresetsPage';
 
-/** Shared by the tests of the OpenRouter settings: fixtures, and a fetch that behaves like the server. */
+/** Shared by the tests of the Presets page: fixtures, and a fetch that behaves like the server. */
 
 // The page is a lot of Mantine inputs, and when the whole suite runs at once its first render can take longer than
 // the 1 s that findBy waits by default.
@@ -162,6 +163,8 @@ export interface ServeOptions {
   adopt?: AdoptAnswer | ((sent: { slug: string; digest: string }) => AdoptAnswer);
   canChange?: boolean;
   applied?: boolean;
+  /** The provider rows; by default one OpenRouter row with an API key. */
+  providers?: { id: number; type: string; name: string; api_key_set: boolean }[];
 }
 
 function json(body: unknown, status = 200) {
@@ -230,6 +233,9 @@ export function serve(opts: ServeOptions = {}): World {
     if (url === 'api/settings') {
       return json(settingsBody());
     }
+    if (url === 'api/providers') {
+      return json(opts.providers ?? [{ id: 1, type: 'openrouter', name: 'OpenRouter', api_key_set: true }]);
+    }
     if (url === 'api/presets/state') {
       return json({ owned: [], slugs: world.state });
     }
@@ -294,13 +300,23 @@ export function serve(opts: ServeOptions = {}): World {
   return world;
 }
 
+/**
+ * The Presets page at `path`, as the app routes it. `/presets` opens the preset remembered under `SELECTED_KEY`, so
+ * a test chooses one by setting that first.
+ */
 // Annotated because the inferred type reaches into node_modules by a path that is not portable.
-export function renderSection(): RenderResult {
+export function renderSection(path = '/presets'): RenderResult {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MantineProvider>
-        <OpenRouterSection />
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/presets" element={<PresetsPage />} />
+            <Route path="/presets/:slug" element={<PresetsPage />} />
+            <Route path="/settings/providers" element={<div>providers page</div>} />
+          </Routes>
+        </MemoryRouter>
       </MantineProvider>
     </QueryClientProvider>,
   );

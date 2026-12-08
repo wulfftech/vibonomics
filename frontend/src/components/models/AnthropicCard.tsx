@@ -1,4 +1,4 @@
-import { Badge, Card, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { Badge, Card, Group, Stack, Text } from '@mantine/core';
 import type { ProviderOut } from '../../api/types';
 import type { ClaudeUsage } from '../../lib/claudeUsage';
 import { relativeTime } from '../../lib/format';
@@ -6,6 +6,7 @@ import { providerTextColor } from '../../lib/providerColors';
 import { ProviderDot } from '../ProviderDot';
 import { BalanceFooter, BalanceBody } from './BalanceBody';
 import { SubscriptionDetails } from './SubscriptionDetails';
+import { Tip } from './Tip';
 
 /**
  * One card for the whole Anthropic account: what the Admin API says about money, and — when Claude
@@ -29,11 +30,11 @@ export function AnthropicCard({ provider, usage }: { provider: ProviderOut | nul
           </Group>
           <Group gap={4} wrap="nowrap">
             {usage?.live && (
-              <Tooltip label="Claude Code is posting usage snapshots from its status line" withArrow>
+              <Tip label="Claude Code is posting usage snapshots from its status line">
                 <Badge size="xs" variant="light" color="green">
                   Live
                 </Badge>
-              </Tooltip>
+              </Tip>
             )}
             {plan && (
               <Badge size="xs" variant="light" color="orange">
@@ -41,11 +42,11 @@ export function AnthropicCard({ provider, usage }: { provider: ProviderOut | nul
               </Badge>
             )}
             {provider?.last_refresh_status === 'error' && (
-              <Tooltip label={provider.last_refresh_message ?? 'The last model refresh failed'} multiline maw={320}>
+              <Tip label={provider.last_refresh_message ?? 'The last model refresh failed'} maw={320}>
                 <Badge color="red" variant="light" size="xs">
                   Refresh failed
                 </Badge>
-              </Tooltip>
+              </Tip>
             )}
           </Group>
         </Group>

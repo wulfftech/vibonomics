@@ -15,6 +15,7 @@ vi.mock('./components/AppLayout', () => ({ AppLayout: () => <div>app shell</div>
 vi.mock('./pages/ModelsPage', () => ({ ModelsPage: () => null }));
 vi.mock('./pages/UsagePage', () => ({ UsagePage: () => null }));
 vi.mock('./pages/SettingsPage', () => ({ SettingsPage: () => null }));
+vi.mock('./pages/PresetsPage', () => ({ PresetsPage: () => null }));
 
 const open = { enabled: false, authenticated: false, open_read: false };
 const lockedOut = { enabled: true, authenticated: false, open_read: false };
@@ -53,6 +54,7 @@ describe('AuthGate', () => {
     mount();
     await advance(100);
     expect(screen.getByText('Vibonomics is unreachable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
 
     await advance(5000);
     expect(screen.queryByText('Vibonomics is unreachable')).not.toBeInTheDocument();

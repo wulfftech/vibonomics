@@ -1,12 +1,15 @@
 import { DASH } from './format';
 
-/** Colours for the usage charts. Marks carry the series colour; text uses the app's text tokens. */
+/**
+ * Colours for the usage charts, from the Mantine palette so they move with the theme. Marks carry the series colour
+ * (blue 7 on white and blue 4 on the dark body, both past 3:1 for a graphic); gridlines are the rule colour of card
+ * borders and the zero line a step darker; text uses the app's text tokens, which clear AA.
+ */
 export const CHART = {
-  // Validated with the dataviz checks against both of this app's surfaces (white, and Mantine's dark body).
-  series: 'light-dark(#2a78d6, #3987e5)',
-  seriesTrack: 'light-dark(#cde2fb, #0d366b)',
-  grid: 'light-dark(#e1e0d9, #2c2c2a)',
-  axis: 'light-dark(#c3c2b7, #383835)',
+  series: 'light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-4))',
+  seriesTrack: 'light-dark(var(--mantine-color-blue-1), var(--mantine-color-dark-4))',
+  grid: 'light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-4))',
+  axis: 'light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2))',
   surface: 'var(--mantine-color-body)',
   text: 'var(--mantine-color-text)',
   muted: 'var(--mantine-color-dimmed)',

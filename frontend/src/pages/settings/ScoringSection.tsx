@@ -14,23 +14,40 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core';
-import { Plus, X } from 'lucide-react';
+import { Info, Plus, X } from 'lucide-react';
 import type { UsageProfile } from '../../api/types';
 import { ErrorState, LoadingState } from '../../components/DataState';
+import { TipTarget } from '../../components/TipTarget';
+import { Disclosure } from './PresetParts';
 import { SaveBar } from './SaveBar';
 import { toNumber, useSettingsDraft } from './useSettingsDraft';
 
 const WEIGHTS = [
-  { key: 'intelligence_weight', label: 'Intelligence', description: 'General knowledge and reasoning leaderboards' },
-  { key: 'coding_weight', label: 'Coding', description: 'Code generation and software-engineering benchmarks' },
-  { key: 'agentic_weight', label: 'Agentic', description: 'Tool use and multi-step task benchmarks' },
+  { key: 'intelligence_weight', label: 'Intelligence', description: 'Knowledge and reasoning leaderboards' },
+  { key: 'coding_weight', label: 'Coding', description: 'Code and software-engineering benchmarks' },
+  { key: 'agentic_weight', label: 'Agentic', description: 'Tool use and multi-step tasks' },
   {
     key: 'own_tests_weight',
     label: 'Vibonomics tests',
-    description:
-      "Weight of Vibonomics's own test results inside coding and agentic, next to third-party metrics. It has no effect on a model whose own score is preferred (see below).",
+    description: 'Your own test results, inside coding and agentic',
+    detail:
+      "Weight of Vibonomics's own test results inside coding and agentic, next to third-party metrics. It has no effect on a model whose own score is preferred (under Your own tests).",
   },
 ] as const;
+
+/** A field description with an information icon whose tooltip carries the longer explanation. */
+function DescriptionWithTip({ text, label, tip }: { text: string; label: string; tip: string }) {
+  return (
+    <>
+      {text}{' '}
+      <Tooltip label={tip} multiline maw={320} withArrow>
+        <TipTarget label={`More about ${label}`} style={{ verticalAlign: '-2px' }}>
+          <Info size={12} aria-hidden />
+        </TipTarget>
+      </Tooltip>
+    </>
+  );
+}
 
 const MIN_TASKS = 1;
 const MAX_TASKS = 200;
@@ -55,13 +72,20 @@ function slug(name: string, taken: Set<string>): string {
 }
 
 export function ScoringSection() {
-  const { query, value, update, dirty, submit, saving, reset } = useSettingsDraft(['scoring']);
+  const { query, value, update, dirty, changes, submit, saving, reset } = useSettingsDraft(['scoring']);
 
   if (query.isPending) {
     return <LoadingState />;
   }
   if (query.isError || value === null) {
-    return <ErrorState message={query.error?.message} />;
+    return (
+      <ErrorState
+        subject="the settings"
+        message={`${query.error?.message ?? 'No answer from the server.'} Retry, or reload the page.`}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    );
   }
   const scoring = value.scoring;
   const profiles = scoring.profiles;
@@ -119,34 +143,41 @@ export function ScoringSection() {
   return (
     <Stack gap="lg">
       <Stack gap={4}>
-        <Title order={3}>Scoring</Title>
-        <Text size="sm" c="dimmed">
+        <Title order={2} size="h3">
+          Scoring
+        </Title>
+        <Text size="sm" c="dimmed" maw="65ch">
           How benchmark results become one score, and how prices are blended for comparison.
         </Text>
-      </Stack>
-
-      <Card withBorder padding="md">
-        <Stack gap="xs">
-          <Title order={4}>How scores work</Title>
-          <Text size="sm" c="dimmed">
+        <Disclosure label="How scores work">
+          <Text size="sm" c="dimmed" maw="65ch" pl="xs">
             Every third-party metric is converted to a percentile within its own leaderboard (0 = worst, 100 = best),
             which makes Elo ratings, pass rates and indices comparable. Each dimension (intelligence, coding, agentic)
             is the weighted mean of the percentiles available for a model; the composite is the weighted mean of the
             dimensions using the weights below. Value is the composite divided by the estimated cost of one task under
             the selected usage profile, shown as a 0–100 index on a log scale.
           </Text>
-        </Stack>
-      </Card>
+        </Disclosure>
+      </Stack>
 
       <Card withBorder padding="md">
         <Stack gap="sm">
-          <Title order={4}>Weights</Title>
-          <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
+          <Title order={3} size="h4">
+            Weights
+          </Title>
+          {/* Inputs line up along the bottom of the row however far their descriptions wrap. */}
+          <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md" style={{ alignItems: 'end' }}>
             {WEIGHTS.map((weight) => (
               <NumberInput
                 key={weight.key}
                 label={weight.label}
-                description={weight.description}
+                description={
+                  'detail' in weight ? (
+                    <DescriptionWithTip text={weight.description} label={weight.label} tip={weight.detail} />
+                  ) : (
+                    weight.description
+                  )
+                }
                 min={0}
                 step={0.05}
                 decimalScale={3}
@@ -165,10 +196,12 @@ export function ScoringSection() {
 
       <Card withBorder padding="md">
         <Stack gap="sm">
-          <Title order={4}>Your own tests</Title>
+          <Title order={3} size="h4">
+            Your own tests
+          </Title>
           <Switch
             label="Prefer my own test scores"
-            description="When a model has at least this many graded results from your own tests, its coding and agentic score IS its own test score instead of a blend with third-party benchmarks. Intelligence stays as computed."
+            description="When a model has at least this many graded results from your own tests, its coding and agentic score is its own test score alone, not a blend with third-party benchmarks. Intelligence stays as computed."
             checked={scoring.prefer_own_tests}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
@@ -196,11 +229,12 @@ export function ScoringSection() {
 
       <Card withBorder padding="md">
         <Stack gap="sm">
-          <Title order={4}>Free models and value</Title>
-          <Text size="sm" c="dimmed">
-            A free model has no price, which used to make its value infinite and put every free model at the top of the
-            value ranking. Value now costs free models at an assumed blended price so a weak free model cannot outrank a
-            strong one just by being free.
+          <Title order={3} size="h4">
+            Free models and value
+          </Title>
+          <Text size="sm" c="dimmed" maw="65ch">
+            A free model has no price, so its value would be infinite. Value costs it at this blended price instead, so
+            a weak free model cannot outrank a strong one just by being free.
           </Text>
           <NumberInput
             label="Assumed blended cost for free models"
@@ -219,12 +253,14 @@ export function ScoringSection() {
       <Card withBorder padding="md">
         <Stack gap="sm">
           <Group justify="space-between">
-            <Title order={4}>Usage profiles</Title>
+            <Title order={3} size="h4">
+              Usage profiles
+            </Title>
             <Button variant="light" size="xs" leftSection={<Plus size={14} />} onClick={addProfile}>
               Add profile
             </Button>
           </Group>
-          <Text size="sm" c="dimmed">
+          <Text size="sm" c="dimmed" maw="65ch">
             Blended $/1M = (input weight × effective input price + output weight × output price) ÷ (input weight +
             output weight), where the effective input price mixes in the cache-read price at the cache hit rate. A task
             is the token counts on the right; it drives $/task and value.
@@ -342,7 +378,14 @@ export function ScoringSection() {
         </Stack>
       </Card>
 
-      <SaveBar dirty={dirty} canSave={!invalid} saving={saving} onReset={reset} onSave={() => submit()} />
+      <SaveBar
+        dirty={dirty}
+        changes={changes}
+        canSave={!invalid}
+        saving={saving}
+        onReset={reset}
+        onSave={() => submit()}
+      />
     </Stack>
   );
 }

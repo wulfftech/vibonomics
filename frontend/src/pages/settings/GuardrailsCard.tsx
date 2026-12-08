@@ -120,7 +120,9 @@ export function GuardrailsCard({
     <Card withBorder padding="md">
       <Stack gap="md">
         <Stack gap={4}>
-          <Title order={5}>Guardrails</Title>
+          <Title order={3} size="h5">
+            Guardrails
+          </Title>
           <Text size="sm" c="dimmed">
             {INTRO}
           </Text>
