@@ -34,7 +34,9 @@ docker compose logs -f vibonomics
   `registry.py`. Prices are USD per 1M tokens after discounts; `list_price` holds the pre-discount
   price. Pricing-page scraping must degrade to models.dev prices and set
   `offer.extra["pricing_page_error"]` rather than fail the refresh. No API key may appear in a
-  message, a log or a response.
+  message, a log or a response. OpenRouter's `/models` also lists the key's own presets (`@preset/<slug>`);
+  `fetch_models` skips every id starting with `@`. A model with any non-text output (`Model.generates_media`:
+  image, audio) stays off the board, the preset candidates, the value API and the judge list.
 - **Provider config** (`api/providers.py`): secrets are encrypted (`api_key_enc`, `mgmt_key_enc`,
   `extra_key_enc`). `extra_key` is a second optional secret (Anthropic uses it for a Claude Code login
   token). Tests must use the values in the unsaved form: `POST /api/providers/test` for a draft and
@@ -164,7 +166,12 @@ docker compose logs -f vibonomics
   honest licence and attribution, `ScoreRecord`s with model-id hints; register in `registry.py`. Fetch
   at runtime only. Never commit fetched benchmark data; small trimmed fixtures for tests are fine.
   Artificial Analysis data stays opt-in (`terms_warning`), uses the operator's key, and must not be
-  shipped or committed.
+  shipped or committed. A source with `SourceSpec.provider_key_type` (OpenRouter datasets) falls back to the key
+  of the first enabled provider of that type when it has no key of its own (`provider_api_key`).
+- **Scoring** (`scoring.py`): own-test results enter coding (all graded tasks) and agentic (only
+  `AGENTIC_CATEGORIES` tasks) per dimension. A dimension counts only with at least `prefer_own_tests_min_tasks`
+  graded tasks and no more errored results than graded ones (`own_test_errors`), whether or not own tests are
+  preferred; a model below that keeps its third-party scores alone.
 - **Matching** (`benchmarks/matching.py`): canonical ids are models.dev `canonical_model_id`s. Add
   curated aliases in `benchmarks/aliases.yaml`; operators can override them in the UI. An alias to an id the
   catalogue does not list is refused when saved and ignored (logged once) if the catalogue loses the id later.
