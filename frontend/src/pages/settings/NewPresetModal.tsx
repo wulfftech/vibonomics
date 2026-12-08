@@ -34,9 +34,8 @@ function NewPresetBody({
           data-autofocus
           description={
             <>
-              It becomes <code>@preset/{slug || '…'}</code>. The <code>{PRESET_PREFIX}</code> prefix is added for you:
-              it is how Vibonomics knows a preset is its own, so one you made by hand is never touched. The name cannot
-              be changed once the preset is added.
+              Becomes <code>@preset/{slug || '…'}</code>. The prefix marks presets Vibonomics owns. The name can&apos;t
+              change later.
             </>
           }
           leftSection={
@@ -52,7 +51,7 @@ function NewPresetBody({
         />
         <TemplatePicker source={templates} value={template} onChange={setTemplate} />
         <Text size="sm" c="dimmed">
-          Nothing is written to OpenRouter yet. Turn on writing for the preset and save to create it.
+          Nothing is written until you turn on writing and save.
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>

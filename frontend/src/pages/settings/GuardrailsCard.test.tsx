@@ -28,8 +28,8 @@ describe('GuardrailsCard what it shows', () => {
     setup();
     await show();
     expect(await screen.findByRole('heading', { name: 'Guardrails' })).toBeInTheDocument();
-    expect(screen.getByText(/Limits against runaway agents\./)).toHaveTextContent(
-      /repetition_penalty is rarely sent by clients, so it is the lever that works\./,
+    expect(screen.getByText(/Limits for runaway agents\./)).toHaveTextContent(
+      /repetition_penalty is the lever that works\./,
     );
     for (const label of LABELS) {
       expect(modeOf(label)).toBe('leave');
@@ -40,12 +40,12 @@ describe('GuardrailsCard what it shows', () => {
     expect(requireSwitch()).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Quantizations' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Ignored providers' })).toBeDisabled();
-    expect(screen.getByText(/DeepSeek's own endpoint ignores temperature and the penalties/)).toBeInTheDocument();
-    expect(screen.getByText(/Reasoning tokens count toward this cap.*stored as max_tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/DeepSeek's endpoint ignores it and the penalties in thinking mode/)).toBeInTheDocument();
+    expect(screen.getByText(/Includes reasoning tokens, so a low cap truncates thinking/)).toBeInTheDocument();
     expect(screen.getByText(/1\.0 is off; 1\.05 to 1\.15 is typical/)).toBeInTheDocument();
-    expect(screen.getByText(/including those OpenRouter reports as unknown/)).toBeInTheDocument();
-    expect(screen.getByText(/Vibonomics blocks an update that would cause that/)).toBeInTheDocument();
-    expect(screen.getByText(/The previous prompt is backed up each time it is replaced/)).toBeInTheDocument();
+    expect(screen.getByText(/including unknown \(often free and stealth models\)/)).toBeInTheDocument();
+    expect(screen.getByText(/updates that would cause that are blocked/)).toBeInTheDocument();
+    expect(screen.getByText(/The old text is backed up/)).toBeInTheDocument();
     // nothing is unsaved yet
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });
@@ -233,10 +233,10 @@ describe('GuardrailsCard an unfinished Set', () => {
     expect(input).toHaveValue('');
     expect(input).toBeInvalid();
     expect(screen.getByText('Enter a number from 0.01 to 1')).toBeInTheDocument();
-    expect(screen.getByText(/Some settings below need a value/)).toBeInTheDocument();
+    expect(screen.getByText(/Some settings need a valid value/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
-    expect(screen.getByText(/Save is off until the guardrails of vibonomics-best-value/)).toBeInTheDocument();
+    expect(screen.getByText(/Save is off: fix the guardrails of vibonomics-best-value/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
 
     await user.type(input, '5');
@@ -284,7 +284,7 @@ describe('GuardrailsCard an unfinished Set', () => {
     expect(await screen.findByRole('heading', { name: SLUG })).toBeInTheDocument();
     expect(modeOf('Temperature')).toBe('leave');
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
-    expect(screen.getByText(/Save is off until the guardrails of vibonomics-second/)).toBeInTheDocument();
+    expect(screen.getByText(/Save is off: fix the guardrails of vibonomics-second/)).toBeInTheDocument();
   });
 
   it('keeps one preset guardrails apart from the next', async () => {

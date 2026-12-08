@@ -89,7 +89,7 @@ function KeyBadge({ provider, envVar }: { provider: ProviderOut; envVar: string 
   );
 }
 
-const QUEUED_MESSAGE = 'Queued behind the refresh already running; it will run when that finishes.';
+const QUEUED_MESSAGE = 'Queued; runs after the current refresh.';
 
 function optionString(value: unknown): string {
   if (value === null || value === undefined) {
@@ -554,8 +554,7 @@ export function ProvidersSection() {
           Providers
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          The APIs Vibonomics reads models, prices and balances from. Public catalogues work without a key; a key adds
-          live model lists, balances and testing.
+          A key adds live model lists, balances and testing.
         </Text>
       </Stack>
 
@@ -688,14 +687,10 @@ export function ProvidersSection() {
       <Modal opened={pendingDelete !== null} onClose={() => setPendingDelete(null)} title="Delete provider">
         <Stack gap="md">
           <Text size="sm">
-            Delete {pendingDelete?.name ?? 'this provider'}? Its models, prices and stored keys are removed from
-            Vibonomics. Test results are kept.
+            Delete {pendingDelete?.name ?? 'this provider'}? Its models, prices and keys go; test results stay.
           </Text>
           {pendingDelete?.type === 'openrouter' && (
-            <Text size="sm">
-              Its stored spend history is deleted too. OpenRouter reports only the last 30 days, so older days cannot be
-              fetched again.
-            </Text>
+            <Text size="sm">Its spend history is deleted too; only the last 30 days can be fetched again.</Text>
           )}
           {remove.error && (
             <Text size="sm" style={{ color: tone('red') }}>

@@ -62,9 +62,6 @@ export function GeneralSection() {
         <Title order={2} size="h3">
           General
         </Title>
-        <Text size="sm" c="dimmed">
-          This instance&apos;s name, what the Models page highlights, and how the instance is secured.
-        </Text>
       </Stack>
 
       <Card withBorder padding="md">
@@ -91,7 +88,7 @@ export function GeneralSection() {
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" maw={720} style={{ alignItems: 'end' }}>
             <NumberInput
               label="New models"
-              description="Days a model shows the New badge after it first appears or is released"
+              description="Days a model keeps the New badge"
               min={0}
               max={365}
               suffix=" days"
@@ -100,7 +97,7 @@ export function GeneralSection() {
             />
             <NumberInput
               label="New discounts and price cuts"
-              description="Days a fresh discount or price cut stays highlighted"
+              description="Days a discount or price cut stays highlighted"
               min={0}
               max={365}
               suffix=" days"
@@ -110,7 +107,7 @@ export function GeneralSection() {
           </SimpleGrid>
           <Switch
             label="Hide inactive models"
-            description="Models a provider no longer lists are hidden from the Models page"
+            description="Models a provider no longer lists"
             checked={value.general.hide_inactive_models}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
@@ -143,9 +140,7 @@ export function GeneralSection() {
             <Text size="xs" c="dimmed">
               {passwordOn ? 'Set by ' : 'Set '}
               <Code>VIBONOMICS_PASSWORD</Code>
-              {passwordOn
-                ? '.'
-                : " and restart to require a password, or put your reverse proxy's login in front of it."}
+              {passwordOn ? '.' : ' and restart, or put a reverse-proxy login in front.'}
             </Text>
           </InfoRow>
           <InfoRow label="Encryption key">

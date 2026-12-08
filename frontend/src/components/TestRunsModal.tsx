@@ -128,7 +128,7 @@ function TargetSummaryCard({
           <Tip
             maw={320}
             style={{ alignSelf: 'flex-start' }}
-            label={`Only ${scored} of ${tasks} tasks were scored; the rest errored or had no grade. This score rests on a small sample, so do not compare it with a model that completed them all.`}
+            label={`Scored ${scored} of ${tasks} tasks; the rest errored or went ungraded. Small sample: don't compare.`}
           >
             <Badge size="xs" variant="light" color="yellow" w="fit-content">
               Low coverage · {scored} of {tasks} scored
@@ -148,7 +148,7 @@ function TargetSummaryCard({
           <Tip
             maw={320}
             style={{ alignSelf: 'flex-start' }}
-            label="These tasks have no grade, so they are left out of the score rather than averaged in as zero. Expand a row to see why."
+            label="Ungraded tasks are left out, not counted as 0. Expand a row for why."
           >
             <Text size="xs" c="dimmed">
               {[errored > 0 ? `${errored} errored` : null, ungraded > 0 ? `${ungraded} ungraded` : null]
@@ -417,8 +417,7 @@ function RunDetail({
         <Alert color="yellow" icon={<CircleAlert size={16} />} title="The judge model failed">
           {judgeError}
           <br />
-          Scores below use deterministic checks only. Choose a different judge and run again for quality grading and the
-          written assessment.
+          Scores use deterministic checks only. Run again with another judge for quality grades.
         </Alert>
       )}
       {summaryNote && !judgeError && (
@@ -520,7 +519,7 @@ function RunsBody({ initialRunId }: { initialRunId: number | null }) {
     return <ErrorState message={runs.error.message} />;
   }
   if (runs.data.length === 0 && selected === null) {
-    return <EmptyState message="No test runs yet. Select models on the Models page and use Test selected." />;
+    return <EmptyState message="No test runs yet. Select models on the Models page, then Test selected." />;
   }
   const current = selected ?? runs.data[0]?.id ?? null;
 

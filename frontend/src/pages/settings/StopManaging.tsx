@@ -28,15 +28,14 @@ export function StopManaging({
       <Modal opened={opened} onClose={close} title="Stop managing this preset?" centered>
         <Stack gap="sm">
           <Text size="sm">
-            Vibonomics stops updating <code>{slug}</code> and takes it out of its list when you save.
+            Vibonomics stops updating <code>{slug}</code> when you save.
             {created
-              ? ' The preset stays on OpenRouter exactly as it is now; Vibonomics never deletes one.'
-              : ' It was never saved, so nothing exists on OpenRouter to leave behind.'}
+              ? ' The preset stays on OpenRouter as it is; nothing is deleted.'
+              : ' It was never saved, so nothing is on OpenRouter.'}
           </Text>
           {adopted && (
             <Text size="sm">
-              You adopted this preset, so this also hands it back: Vibonomics will not write to it again unless you
-              adopt it again.
+              It was adopted, so this hands it back. It isn&apos;t written again unless you re-adopt it.
             </Text>
           )}
         </Stack>

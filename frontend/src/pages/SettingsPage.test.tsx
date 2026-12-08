@@ -45,7 +45,7 @@ describe('SettingsPage', () => {
   it('asks a visitor for the password instead of showing the settings', () => {
     canChange = false;
     renderPage();
-    expect(screen.getByText(/Settings are password protected/i)).toBeInTheDocument();
+    expect(screen.getByText(/Settings need the password/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.queryByText('providers section')).not.toBeInTheDocument();
   });

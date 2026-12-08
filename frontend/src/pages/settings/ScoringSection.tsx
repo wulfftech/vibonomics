@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Anchor,
   Button,
   Card,
   Group,
@@ -18,7 +19,7 @@ import { Info, Plus, X } from 'lucide-react';
 import type { UsageProfile } from '../../api/types';
 import { ErrorState, LoadingState } from '../../components/DataState';
 import { TipTarget } from '../../components/TipTarget';
-import { Disclosure } from './PresetParts';
+import { DOCS } from '../../lib/docsLinks';
 import { SaveBar } from './SaveBar';
 import { toNumber, useSettingsDraft } from './useSettingsDraft';
 
@@ -30,8 +31,7 @@ const WEIGHTS = [
     key: 'own_tests_weight',
     label: 'Vibonomics tests',
     description: 'Your own test results, inside coding and agentic',
-    detail:
-      "Weight of Vibonomics's own test results inside coding and agentic, next to third-party metrics. It has no effect on a model whose own score is preferred (under Your own tests).",
+    detail: 'No effect on a model whose own score is preferred (under Your own tests).',
   },
 ] as const;
 
@@ -146,18 +146,9 @@ export function ScoringSection() {
         <Title order={2} size="h3">
           Scoring
         </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          How benchmark results become one score, and how prices are blended for comparison.
-        </Text>
-        <Disclosure label="How scores work">
-          <Text size="sm" c="dimmed" maw="65ch" pl="xs">
-            Every third-party metric is converted to a percentile within its own leaderboard (0 = worst, 100 = best),
-            which makes Elo ratings, pass rates and indices comparable. Each dimension (intelligence, coding, agentic)
-            is the weighted mean of the percentiles available for a model; the composite is the weighted mean of the
-            dimensions using the weights below. Value is the composite divided by the estimated cost of one task under
-            the selected usage profile, shown as a 0–100 index on a log scale.
-          </Text>
-        </Disclosure>
+        <Anchor href={DOCS.scores} target="_blank" rel="noreferrer" size="sm">
+          How scores work
+        </Anchor>
       </Stack>
 
       <Card withBorder padding="md">
@@ -189,7 +180,7 @@ export function ScoringSection() {
             ))}
           </SimpleGrid>
           <Text size="xs" c="dimmed">
-            Weights are relative; they don&apos;t need to add up to 1.
+            Relative; they need not add up to 1.
           </Text>
         </Stack>
       </Card>
@@ -201,7 +192,7 @@ export function ScoringSection() {
           </Title>
           <Switch
             label="Prefer my own test scores"
-            description="When a model has at least this many graded results from your own tests, its coding and agentic score is its own test score alone, not a blend with third-party benchmarks. Intelligence stays as computed."
+            description="Coding and agentic become your own test score alone, without third-party benchmarks. Intelligence stays as computed."
             checked={scoring.prefer_own_tests}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
@@ -210,7 +201,7 @@ export function ScoringSection() {
           />
           <NumberInput
             label="Fewest graded tasks"
-            description="Graded task results, added up over providers. A model tested on only a few tasks is too noisy to override the benchmarks."
+            description="Minimum graded results, summed over providers, before a model's own score replaces coding and agentic. 1–200."
             min={MIN_TASKS}
             max={MAX_TASKS}
             allowDecimal={false}
@@ -232,13 +223,9 @@ export function ScoringSection() {
           <Title order={3} size="h4">
             Free models and value
           </Title>
-          <Text size="sm" c="dimmed" maw="65ch">
-            A free model has no price, so its value would be infinite. Value costs it at this blended price instead, so
-            a weak free model cannot outrank a strong one just by being free.
-          </Text>
           <NumberInput
             label="Assumed blended cost for free models"
-            description="USD per 1M tokens, used only to calculate value. Set 0 to keep free models at infinite value."
+            description="USD per 1M tokens used to value free models. 0 = infinite value."
             min={0}
             step={0.01}
             decimalScale={3}
@@ -260,11 +247,9 @@ export function ScoringSection() {
               Add profile
             </Button>
           </Group>
-          <Text size="sm" c="dimmed" maw="65ch">
-            Blended $/1M = (input weight × effective input price + output weight × output price) ÷ (input weight +
-            output weight), where the effective input price mixes in the cache-read price at the cache hit rate. A task
-            is the token counts on the right; it drives $/task and value.
-          </Text>
+          <Anchor href={DOCS.costAndValue} target="_blank" rel="noreferrer" size="sm">
+            How cost and value work
+          </Anchor>
           <Table.ScrollContainer minWidth={820}>
             <Table verticalSpacing="xs">
               <Table.Thead>

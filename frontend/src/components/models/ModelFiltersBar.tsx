@@ -36,8 +36,7 @@ function ProfileHelp({ profile }: { profile: UsageProfile | undefined }) {
       label={
         <Stack gap={4}>
           <Text size="xs">
-            The blended price folds input, output and cached-input prices into one $/1M figure using the profile&apos;s
-            input:output weights and cache hit rate. $/task and value use the profile&apos;s typical task size.
+            Blended price: input, output and cache-read prices as one $/1M, weighted by this profile.
           </Text>
           {profile && (
             <Text size="xs">
@@ -168,7 +167,7 @@ export function ModelFiltersBar({
 
   const chips = (
     <Group gap="xs">
-      <ExplainedChip help="Hides the batch-API copies of models (ids ending :batch). They are priced for asynchronous batch jobs, not live requests.">
+      <ExplainedChip help="Hide :batch models (priced for batch jobs, not live requests)">
         <Chip
           checked={filters.nonBatchOnly}
           onChange={(nonBatchOnly) => onChange((old) => ({ ...old, nonBatchOnly }))}
@@ -186,7 +185,7 @@ export function ModelFiltersBar({
         ))}
       </Chip.Group>
       {showHideRestricted && (
-        <ExplainedChip help="Hides free OpenCode models that only the OpenCode client can call. Any other harness gets HTTP 403 for them, even with your key.">
+        <ExplainedChip help="Hide free models only the OpenCode client can call (others get HTTP 403)">
           <Chip
             checked={filters.hideRestricted}
             onChange={(hideRestricted) => onChange((old) => ({ ...old, hideRestricted }))}

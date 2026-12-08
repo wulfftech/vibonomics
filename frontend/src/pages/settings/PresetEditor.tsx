@@ -43,9 +43,7 @@ export function PresetEditor({
       <PresetHeader entry={entry} mark presetId={plan?.preset_id} workspace={plan?.workspace} />
       {item.adopted && (
         <Alert color="blue" variant="light" py="xs">
-          You adopted this preset. A scheduled run writes to it only while the keys Vibonomics sends back unchanged are
-          the ones you reviewed; if they changed on OpenRouter the run stops and says so, and nothing is written until
-          you apply a plan by hand.
+          Adopted. Scheduled runs stop if OpenRouter&apos;s copy changes; apply a plan by hand to resume.
         </Alert>
       )}
       <PresetForm item={item} onChange={onChange} scoring={scoring} templates={templates} />

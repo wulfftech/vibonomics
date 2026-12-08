@@ -10,6 +10,7 @@ import { ErrorState, LoadingState } from '../../components/DataState';
 import { SubscriptionDetails } from '../../components/models/SubscriptionDetails';
 import { claudeUsage } from '../../lib/claudeUsage';
 import { useCopyText } from '../../lib/clipboard';
+import { DOCS } from '../../lib/docsLinks';
 import { relativeTime } from '../../lib/format';
 import { Disclosure } from './PresetParts';
 
@@ -86,8 +87,7 @@ function SubscriptionBody({
           Claude subscription
         </Title>
         <Text size="sm" c="dimmed" maw="65ch">
-          Claude Pro and Max plans have no dollar balance: usage is a rolling 5-hour window and a weekly window (Max
-          adds per-model weekly windows), shared by Claude, Claude Code and cloud sessions on the web.
+          Pro and Max have no dollar balance: a 5-hour and a weekly window.
         </Text>
       </Stack>
 
@@ -128,7 +128,7 @@ function SubscriptionBody({
             </>
           ) : (
             <Text size="sm" c="dimmed">
-              Nothing received yet. Set up the status line below; usage appears after your next Claude Code turn.
+              Nothing received yet. Usage appears after your next Claude Code turn once the status line is set up.
             </Text>
           )}
         </Stack>
@@ -139,36 +139,25 @@ function SubscriptionBody({
           <Title order={3} size="h4">
             Live updates from Claude Code
           </Title>
-          <Text size="sm" c="dimmed" maw="65ch">
-            Claude Code runs a status-line command each time it redraws its footer, and hands it the rate-limit windows.
-            Point that command at Vibonomics and the card on the Models page stays current.
-          </Text>
           <Disclosure label="Set up" defaultOpen={data.snapshot === null}>
             <Stack gap="md" pt="xs">
               <Text size="sm" c="dimmed" maw="65ch">
-                A status line is a Claude Code setting, not a Vibonomics one: Claude Code shows whatever the command
-                prints, so the footer shows a short confirmation.
+                Add this to your Claude Code user settings. It replaces any existing status line.
               </Text>
               <Text size="sm" fw={500}>
                 1. Find your settings file
               </Text>
               <Text size="sm" c="dimmed">
-                <Code>statusLine</Code> lives in Claude Code&apos;s user settings, <Code>settings.json</Code> inside the{' '}
-                <Code>.claude</Code> folder in your home directory. Create the file if it does not exist yet.
+                Create it if it does not exist.
               </Text>
               <Code block>
                 {`Windows  C:\\Users\\<you>\\.claude\\settings.json\nmacOS    /Users/<you>/.claude/settings.json\nLinux    /home/<you>/.claude/settings.json`}
               </Code>
-              <Text size="xs" c="dimmed">
-                Claude Code itself can write it for you: run <Code>/statusline</Code> in a session and describe what you
-                want, for example &ldquo;run this command&rdquo; with the command below. Project settings in a
-                repository&apos;s <Code>.claude/settings.json</Code> also work, but the user file applies everywhere.
-              </Text>
 
               <Switch
                 size="sm"
                 label="Show the ingest token in the snippets"
-                description="Hidden so it doesn't end up in a screenshot. The copy buttons copy the real token either way."
+                description="Hidden for screenshots; Copy copies the real token."
                 checked={revealed}
                 onChange={(event) => setRevealed(event.currentTarget.checked)}
               />
@@ -177,10 +166,7 @@ function SubscriptionBody({
                 2. Add the status line to it
               </Text>
               <Text size="sm" c="dimmed">
-                Add this key <strong>inside</strong> the file&apos;s existing outermost <Code>{'{ … }'}</Code>,
-                alongside keys such as <Code>model</Code> — not as a second <Code>{'{ … }'}</Code> block. A file with
-                two top-level objects is not valid JSON, and Claude Code then ignores every setting in it, not just this
-                one. Keep the settings that are already there.
+                Merge the key into the existing top-level <Code>{'{ … }'}</Code>; keep the settings already there.
               </Text>
               <Code block style={{ whiteSpace: 'pre-wrap' }}>
                 {shown(settingsJson)}
@@ -191,7 +177,7 @@ function SubscriptionBody({
                 3. Or set the command directly
               </Text>
               <Text size="sm" c="dimmed">
-                The snippet&apos;s <Code>command</Code> value on its own, if you keep your settings in another way:
+                The <Code>command</Code> value on its own:
               </Text>
               <Code block style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
                 {shown(data.statusline_command)}
@@ -199,14 +185,10 @@ function SubscriptionBody({
               <CopyCode value={data.statusline_command} label="the status line command" />
 
               <Text size="xs" c="dimmed">
-                This replaces any existing status line. To keep yours, run it first and the Vibonomics command after it,
-                separated by <Code>;</Code>. The command carries an ingest token, so treat it as a secret; rotate it
-                below if it leaks. The endpoint only accepts usage snapshots, never model requests. The command needs a
-                POSIX shell: macOS and Linux have one, and on Windows Claude Code runs it through Git Bash (a Claude
-                Code requirement), so it works as-is; without Git Bash the equivalent is a <Code>curl</Code> POST with
-                the same headers and <Code>--data-binary @-</Code>. If nothing appears, check that the file parses (for
-                example <Code>python -m json.tool settings.json</Code>) and that <Code>statusLine</Code> sits at the top
-                level.
+                The command holds an ingest token: treat it as a secret, and rotate it below if it leaks.{' '}
+                <Anchor href={DOCS.claudeStatusLine} target="_blank" rel="noreferrer" size="xs">
+                  Setup notes
+                </Anchor>
               </Text>
             </Stack>
           </Disclosure>
@@ -244,26 +226,17 @@ function SubscriptionBody({
             Usage credits (overage)
           </Title>
           <Text size="sm" maw="65ch">
-            Usage credits are the optional pay-as-you-go overage, billed per month against a spend limit or balance. To
-            show the monthly credit spend here, add a Claude Code login token with the <Code>user:profile</Code> scope
-            to the{' '}
+            To show monthly credit spend, add a Claude Code login token (<Code>user:profile</Code> scope) to the{' '}
             <Anchor component={Link} to="/settings/providers?edit=anthropic" size="sm">
               Anthropic provider
-            </Anchor>{' '}
-            (&ldquo;Claude Code login token&rdquo;). Tokens from <Code>claude setup-token</Code> only have inference
-            scope and won&apos;t work.
+            </Anchor>
+            .
           </Text>
           <Text size="xs" c="dimmed">
-            That endpoint is not a documented public API. The login token expires (Claude Code refreshes its own copy;
-            Vibonomics never refreshes yours, to avoid invalidating it), so the status-line route is the reliable one.
+            <Code>claude setup-token</Code> tokens lack that scope and will not work.
           </Text>
         </Stack>
       </Card>
-
-      <Text size="sm" c="dimmed" maw="65ch">
-        Claude Code on the web (cloud sessions) uses the same 5-hour and weekly windows as local Claude Code, so there
-        is no separate cloud-session credit to show.
-      </Text>
     </Stack>
   );
 }

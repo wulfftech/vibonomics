@@ -152,9 +152,7 @@ describe('PresetEditor the form', () => {
     const field = await screen.findByLabelText(/Start from preset/);
     expect(field).toBeDisabled();
     expect(
-      screen.getByText(
-        'The list of your presets is unavailable: Could not read your presets from OpenRouter: timed out',
-      ),
+      screen.getByText("Your presets can't be listed: Could not read your presets from OpenRouter: timed out"),
     ).toBeInTheDocument();
   });
 
@@ -168,7 +166,7 @@ describe('PresetEditor the form', () => {
     renderSection();
     const field = await screen.findByLabelText(/Start from preset/);
     await waitFor(() => expect(field).toBeDisabled());
-    expect(screen.getByText(/The list of your presets is unavailable: No OpenRouter API key/)).toBeInTheDocument();
+    expect(screen.getByText(/Your presets can't be listed: No OpenRouter API key/)).toBeInTheDocument();
   });
 
   it.each([
@@ -300,9 +298,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     renderSection();
     const routing = await screen.findByRole('combobox', { name: 'Routing' });
     expect(routing).toHaveValue('Fallback: try the models in order');
-    expect(routing).toHaveAccessibleDescription(
-      /OpenRouter does not document this option: after a write the app tells you if it did not keep it/,
-    );
+    expect(routing).toHaveAccessibleDescription(/Undocumented by OpenRouter; you're told if a write drops it\./);
   });
 
   it.each([
@@ -355,7 +351,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     open();
     renderSection();
     await screen.findByLabelText(/^Keep a paid model as the last fallback/);
-    expect(screen.getByText(/Needs room for two or more models: raise Models listed/)).toBeInTheDocument();
+    expect(screen.getByText(/Needs 2 or more models: raise Models listed/)).toBeInTheDocument();
   });
 
   it('saves the global blocklists without touching a preset, and keeps a pattern once whatever its case', async () => {
@@ -366,7 +362,7 @@ describe('PresetEditor routing, blocklists and own tests', () => {
     expect(
       screen.getByText(/Patterns, case-insensitive; \* matches anything, e\.g\. openai\/\*, \*:free, deepinfra\./),
     ).toBeInTheDocument();
-    expect(screen.getByText(/this does not change what OpenRouter does at request time/)).toBeInTheDocument();
+    expect(screen.getByText(/Updates skip them; OpenRouter itself is unaffected/)).toBeInTheDocument();
 
     await user.type(
       screen.getByRole('combobox', { name: 'Blocked models' }),
@@ -403,9 +399,7 @@ describe('PresetEditor stop managing', () => {
     renderSection();
     await user.click(await screen.findByRole('button', { name: 'Stop managing' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Stop managing this preset?' }));
-    expect(
-      dialog.getByText(/stays on OpenRouter exactly as it is now; Vibonomics never deletes one/),
-    ).toBeInTheDocument();
+    expect(dialog.getByText(/stays on OpenRouter as it is; nothing is deleted/)).toBeInTheDocument();
     expect(dialog.queryByText(/hands it back/)).toBeNull();
     await user.click(dialog.getByRole('button', { name: 'Stop managing' }));
 
@@ -442,7 +436,7 @@ describe('PresetEditor stop managing', () => {
     const user = userEvent.setup();
     renderSection();
     await user.click(await screen.findByRole('button', { name: 'Stop managing' }));
-    expect(await screen.findByText(/this also hands it back/)).toBeInTheDocument();
+    expect(await screen.findByText(/this hands it back/)).toBeInTheDocument();
   });
 
   it('shows an adopted preset under the name it was given, which cannot be changed, and explains its scheduled runs', async () => {
@@ -455,7 +449,7 @@ describe('PresetEditor stop managing', () => {
     const name = await screen.findByLabelText('Preset name');
     expect(name).toHaveValue('hand-made');
     expect(name).toHaveAttribute('readonly');
-    expect(screen.getByText(/keys Vibonomics sends back unchanged are the ones you reviewed/)).toBeInTheDocument();
+    expect(screen.getByText(/Scheduled runs stop if OpenRouter's copy changes/)).toBeInTheDocument();
     expect(screen.getAllByText('@preset/hand-made').length).toBeGreaterThan(0);
   });
 });

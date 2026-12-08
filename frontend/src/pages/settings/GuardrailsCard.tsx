@@ -20,23 +20,23 @@ import { GuardrailRow } from './GuardrailRow';
 import { IgnoreField, NumberField, PromptField, QuantizationsField, RequireField } from './GuardrailFields';
 
 const INTRO =
-  "Limits against runaway agents. Each setting is Left as it is on OpenRouter (not managed by Vibonomics), Set, or Removed. A client that sends its own temperature or max_tokens overrides the preset's value; repetition_penalty is rarely sent by clients, so it is the lever that works.";
+  "Limits for runaway agents. A client's own temperature or max_tokens overrides the preset; repetition_penalty is the lever that works.";
 
 const NUMBERS: { key: NumberKey; label: string; notes: string[] }[] = [
   {
     key: 'temperature',
     label: 'Temperature',
-    notes: ["DeepSeek's own endpoint ignores temperature and the penalties in thinking mode."],
+    notes: ["DeepSeek's endpoint ignores it and the penalties in thinking mode."],
   },
   {
     key: 'max_tokens',
     label: 'Max tokens',
-    notes: ['Reasoning tokens count toward this cap, so a low cap truncates thinking. It is stored as max_tokens.'],
+    notes: ['Includes reasoning tokens, so a low cap truncates thinking.'],
   },
   {
     key: 'repetition_penalty',
     label: 'Repetition penalty',
-    notes: ['1.0 is off; 1.05 to 1.15 is typical. Only some endpoints support it: Vibonomics pins ones that do.'],
+    notes: ['1.0 is off; 1.05 to 1.15 is typical. Only endpoints that support it are pinned.'],
   },
   { key: 'frequency_penalty', label: 'Frequency penalty', notes: [] },
   { key: 'presence_penalty', label: 'Presence penalty', notes: [] },
@@ -106,14 +106,14 @@ export function GuardrailsCard({
   };
 
   const quantizations = row('quantizations', 'Quantizations', [
-    'A list leaves out endpoints with any other precision, including those OpenRouter reports as unknown, such as free and stealth models.',
+    'Excludes every other precision, including unknown (often free and stealth models).',
   ]);
   const ignore = row('ignore', 'Ignored providers');
   const requireRow = row('require_parameters', 'Require parameters', [
-    'OpenRouter then refuses a request when no endpoint supports every parameter; Vibonomics blocks an update that would cause that.',
+    'Requests fail if no endpoint supports every parameter; updates that would cause that are blocked.',
   ]);
   const prompt = row('system_prompt', 'System prompt', [
-    'Written as a system message on every update. Left alone, the live prompt is resent unchanged, because OpenRouter erases it otherwise. The previous prompt is backed up each time it is replaced.',
+    'Sent as a system message on every update. The old text is backed up.',
   ]);
 
   return (
@@ -129,8 +129,7 @@ export function GuardrailsCard({
         </Stack>
         {Object.keys(problems).length > 0 && (
           <Alert color="red" variant="light" py="xs">
-            Some settings below need a value or a different one. Save and Preview stay off until they are fixed, or set
-            to Leave or Remove.
+            Some settings need a valid value. Save and Preview stay off until fixed, or set to Leave or Remove.
           </Alert>
         )}
         <SimpleGrid type="container" cols={TWO_COLUMNS} spacing="lg" verticalSpacing="lg">

@@ -30,8 +30,8 @@ function shown(json: string | null | undefined): string {
 
 function routingLine(plan: PresetPlan): string {
   return plan.route === 'sort'
-    ? `Routing: sort, OpenRouter orders the models by ${plan.sort ?? 'price'}.`
-    : 'Routing: fallback, OpenRouter tries the models in the order listed.';
+    ? `Routing: sort, by ${plan.sort ?? 'price'}.`
+    : 'Routing: fallback, in the order listed.';
 }
 
 /** What the blocklists took out of this run, or null when they took out nothing. */
@@ -91,15 +91,13 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
       <Stack gap={2}>
         <Text size="sm">{routingLine(plan)}</Text>
         {leftOut !== null && <Text size="sm">{leftOut}</Text>}
-        {plan.own_tests_preferred && (
-          <Text size="sm">Scores used: your own tests where a model has enough of them.</Text>
-        )}
+        {plan.own_tests_preferred && <Text size="sm">Scores: your own tests where a model has enough.</Text>}
       </Stack>
 
       {plan.warnings.map((warning) =>
         isInformationalWarning(warning) ? (
           <Alert key={warning} color="gray" variant="light" py="xs">
-            {warning} This does not block the update.
+            {warning} Doesn&apos;t block the update.
           </Alert>
         ) : (
           <Alert key={warning} color="yellow" variant="light" py="xs">
@@ -263,7 +261,7 @@ export function PresetPlanView({ plan }: { plan: PresetPlan }) {
           <Collapse expanded={open}>
             <Stack gap={4}>
               <Text size="xs" c="dimmed">
-                The request exactly as it would be sent:{' '}
+                The exact request:{' '}
                 <Code>
                   {plan.request.method} {plan.request.url}
                 </Code>{' '}

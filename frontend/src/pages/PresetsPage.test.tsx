@@ -47,7 +47,7 @@ describe('PresetsPage for a visitor', () => {
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(calls('api/presets/catalog')).toHaveLength(0);
     expect(calls('api/providers')).toHaveLength(0);
-    expect(screen.getByText(/Log in to see each preset's full lineup/)).toBeInTheDocument();
+    expect(screen.getByText(/Log in for the full lineup and settings/)).toBeInTheDocument();
   });
 
   it('says so when the instance keeps no presets', async () => {

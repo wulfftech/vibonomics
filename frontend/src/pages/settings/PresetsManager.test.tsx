@@ -58,7 +58,7 @@ describe('Presets page preview and apply', () => {
     await user.click(await screen.findByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('Update')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply this plan' })).toBeDisabled();
-    expect(screen.getByText(/Turn on .*Let Vibonomics write this preset/)).toBeInTheDocument();
+    expect(screen.getByText('Turn on writing and save to apply.')).toBeInTheDocument();
     expect(calls('api/presets/apply')).toHaveLength(0);
   });
 
@@ -87,7 +87,7 @@ describe('Presets page preview and apply', () => {
     const user = userEvent.setup();
     renderSection();
     await editMinimumScore(user, '80');
-    expect(screen.getByText(/You have unsaved changes\. Preview tries them out/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved changes: save to apply\./)).toBeInTheDocument();
 
     const button = screen.getByRole('button', { name: 'Preview' });
     expect(button).toBeEnabled(); // an unsaved change no longer stops a preview
@@ -109,7 +109,7 @@ describe('Presets page preview and apply', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     await screen.findByText('Unsaved settings');
     await user.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(await screen.findByText(/made from settings that were not saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/Made from unsaved settings/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply this plan' })).toBeDisabled();
   });
 

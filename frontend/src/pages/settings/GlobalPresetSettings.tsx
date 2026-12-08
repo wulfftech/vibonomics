@@ -23,7 +23,7 @@ export function GlobalPresetSettings({
           Global settings
         </Title>
         <Text size="sm" c="dimmed">
-          These apply to every preset. A preset can block more of its own.
+          Apply to every preset. Each preset can block more.
         </Text>
       </Stack>
       <Card withBorder padding="md">
@@ -31,14 +31,14 @@ export function GlobalPresetSettings({
           <Text size="sm">{BLOCKLIST_HELP}</Text>
           <BlocklistField
             label="Blocked models"
-            description="Matched against the model id, such as openai/gpt-5 or *:free"
+            description="Matches the model id, e.g. openai/gpt-5 or *:free"
             placeholder="openai/*"
             value={presets.blocked_models}
             onChange={(blocked_models) => onChange({ blocked_models })}
           />
           <BlocklistField
             label="Blocked providers"
-            description="Matched against a provider's tag and name, such as deepinfra"
+            description="Matches a provider's tag and name, e.g. deepinfra"
             placeholder="deepinfra"
             value={presets.blocked_providers}
             onChange={(blocked_providers) => onChange({ blocked_providers })}

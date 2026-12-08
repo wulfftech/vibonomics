@@ -106,7 +106,7 @@ export function UsagePage() {
         Usage
       </Title>
       <Text size="sm" c="dimmed">
-        What your OpenRouter accounts have spent, in tokens and in dollars, and what each token cost.
+        OpenRouter spend, tokens and cost per token.
       </Text>
     </Stack>
   );
@@ -125,7 +125,7 @@ export function UsagePage() {
             )
           }
         >
-          Add an OpenRouter provider and give it a management key, and its spend history appears here.
+          Add an OpenRouter provider with a management key and its spend shows up here.
           {!canChange && ' Whoever runs this instance can add one.'}
         </Empty>
       </Stack>
@@ -150,9 +150,8 @@ export function UsagePage() {
             )
           }
         >
-          OpenRouter reports activity only to a management key, not to an ordinary API key. Add one to the OpenRouter
-          provider. It reads the whole account, every API key included, and Vibonomics keeps each day it sees from then
-          on.
+          Only a management key sees OpenRouter activity. It reads the whole account; Vibonomics keeps each day from
+          then on.
           {!canChange && ' Whoever runs this instance can add one.'}
         </Empty>
       </Stack>
@@ -229,7 +228,7 @@ export function UsagePage() {
             )
           }
         >
-          Spend history is pulled from OpenRouter every few hours, and OpenRouter reports whole days that have finished.
+          Pulled every few hours; OpenRouter reports only finished days.
           {canChange ? ' Fetch it now to see what is there.' : ' Check back after the next pull.'}
         </Empty>
       </Stack>
@@ -251,7 +250,7 @@ export function UsagePage() {
     keyRows.push({
       id: 'other',
       name: 'Other',
-      note: 'Spend no listed key accounts for: another workspace, or a key since deleted',
+      note: 'Another workspace, or a deleted key',
       bucket: data.other_keys,
     });
   }
@@ -319,7 +318,7 @@ export function UsagePage() {
 
       <BreakdownTable
         title="By model"
-        description="The largest models by spend; the rest are folded into one row."
+        description="Top models by spend; the rest in one row."
         nameHeader="Model"
         rows={modelRows}
         total={t.cost}
@@ -327,7 +326,7 @@ export function UsagePage() {
       {key === null && keyRows.length > 0 && (
         <BreakdownTable
           title="By API key"
-          description="Choose a key to see only its spend."
+          description="Pick a key to filter to its spend."
           nameHeader="Key"
           rows={keyRows}
           total={t.cost}
@@ -342,20 +341,24 @@ export function UsagePage() {
       />
 
       <Alert color="gray" variant="light">
-        <Text size="xs">
-          OpenRouter reports the last 30 finished UTC days, so Vibonomics keeps each day it sees
-          {scope.length > 0 && scope.some((a) => a.first_date)
-            ? `; this history starts ${dateOnly(
-                scope
-                  .map((a) => a.first_date)
-                  .filter(Boolean)
-                  .sort()[0],
-              )}`
-            : ''}
-          . Tokens are prompt plus completion, with reasoning counted inside completion. Cost per 1M tokens is spend
-          divided by those, over traffic billed in credits only (requests made with your own provider keys are left
-          out), so a cache that serves most of the prompt pulls it down.
-        </Text>
+        <Stack gap={4}>
+          <Text size="xs">
+            OpenRouter reports the last 30 finished UTC days; Vibonomics keeps each one
+            {scope.length > 0 && scope.some((a) => a.first_date)
+              ? `; this history starts ${dateOnly(
+                  scope
+                    .map((a) => a.first_date)
+                    .filter(Boolean)
+                    .sort()[0],
+                )}`
+              : ''}
+            .
+          </Text>
+          <Text size="xs">
+            Tokens = prompt + completion (reasoning included). Cost per 1M tokens covers credit-billed traffic only, not
+            your own provider keys.
+          </Text>
+        </Stack>
       </Alert>
     </Stack>
   );

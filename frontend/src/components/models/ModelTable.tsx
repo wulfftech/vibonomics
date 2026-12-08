@@ -45,7 +45,7 @@ const GROUP_ROW_HEIGHT = 41;
 /** How far PageUp and PageDown move the focused row. */
 const PAGE_STEP = 10;
 const NOT_TESTABLE = 'Add an API key for this provider to test it';
-const NOT_TESTABLE_OPENCODE_FREE = 'Free OpenCode models only run inside the OpenCode client. Pick a paid model or Go.';
+const NOT_TESTABLE_OPENCODE_FREE = 'Free OpenCode models run only in the OpenCode client. Pick a paid model or Go.';
 const ROW_ITEM_PROPS = { [ROW_ITEM]: '' };
 const BORDER = 'var(--table-border-color)';
 const FOCUS = 'var(--vibonomics-focus)';

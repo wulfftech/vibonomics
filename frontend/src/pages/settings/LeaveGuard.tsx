@@ -40,7 +40,7 @@ function RouteBlocker({ when, within }: { when: boolean; within?: string }) {
       title="Discard unsaved changes?"
       centered
     >
-      <Text size="sm">Leaving this section throws away what you changed in it.</Text>
+      <Text size="sm">Your changes in this section will be lost.</Text>
       <Group justify="flex-end" mt="lg">
         <Button variant="default" onClick={() => blocker.reset?.()}>
           Keep editing

@@ -60,7 +60,7 @@ export function SettingsPage() {
         <Title order={1} size="h2">
           Settings
         </Title>
-        <LoginCard note="Settings are password protected. The rest of Vibonomics is open to read." />
+        <LoginCard note="Settings need the password; the rest is open to read." />
       </Stack>
     );
   }

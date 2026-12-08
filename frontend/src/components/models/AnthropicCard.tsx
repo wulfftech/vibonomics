@@ -30,7 +30,7 @@ export function AnthropicCard({ provider, usage }: { provider: ProviderOut | nul
           </Group>
           <Group gap={4} wrap="nowrap">
             {usage?.live && (
-              <Tip label="Claude Code is posting usage snapshots from its status line">
+              <Tip label="Usage snapshots from Claude Code's status line">
                 <Badge size="xs" variant="light" color="green">
                   Live
                 </Badge>
@@ -54,7 +54,7 @@ export function AnthropicCard({ provider, usage }: { provider: ProviderOut | nul
         {usage !== null && <SubscriptionDetails usage={usage} />}
         {usage !== null && usage.windows.length === 0 && !usage.extra && !usage.error && (
           <Text size="xs" c="dimmed">
-            Connected — no plan windows yet. They arrive with Claude Code&apos;s first response in a session.
+            Connected. Plan windows arrive with Claude Code&apos;s first response.
           </Text>
         )}
         {usage !== null && (

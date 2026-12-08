@@ -260,7 +260,7 @@ describe('ProvidersSection: saving a provider', () => {
 
     await waitFor(() =>
       expect(notifications.show).toHaveBeenCalledWith({
-        message: 'Queued behind the refresh already running; it will run when that finishes.',
+        message: 'Queued; runs after the current refresh.',
         color: 'blue',
       }),
     );

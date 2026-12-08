@@ -141,12 +141,11 @@ export function PresetsReadOnly() {
       )}
       {state.isError && (
         <Text size="sm" c="dimmed">
-          What each preset points at could not be read ({state.error.message}). Reload the page to try again.
+          Couldn&apos;t read what each preset points at ({state.error.message}). Reload to retry.
         </Text>
       )}
       <Text size="sm" c="dimmed" maw="65ch">
-        &ldquo;Points at&rdquo; is the lead model Vibonomics last wrote; fallback models and providers are not shown
-        here. Log in to see each preset&apos;s full lineup and its settings.
+        &ldquo;Points at&rdquo; is the lead model only. Log in for the full lineup and settings.
       </Text>
     </Stack>
   );

@@ -70,7 +70,7 @@ function AdoptBody({
           onAdopted(item);
           onClose();
           notifications.show({
-            message: `Adopted ${item.slug}. Writing is switched off until you turn it on.`,
+            message: `Adopted ${item.slug}. Writing is off until you turn it on.`,
             color: 'green',
           });
         },
@@ -87,7 +87,7 @@ function AdoptBody({
             <Code>{key}</Code>
           </span>
         ))}
-        . Adopting writes nothing: the preset is added to your list with writing switched off.
+        . Adopting writes nothing; writing starts off.
       </Text>
       <LiveSystemPrompt present={seen.has_system_prompt} prompt={seen.system_prompt} />
       <PassthroughBlock passthrough={seen.passthrough} />

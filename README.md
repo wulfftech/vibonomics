@@ -150,6 +150,8 @@ where unmatched model names are also reviewed.
 - **Blended $/1M** weights input and output for the selected profile. The default is agentic coding: 20
   input tokens per output token, 80% cache hits, 600k input and 20k output per task. Balanced and
   output-heavy profiles are included, and you can add your own.
+  The formula: (input weight × effective input price + output weight × output price) ÷ (input weight +
+  output weight), where the effective input price mixes in the cache-read price at the cache hit rate.
 - **$/task** uses your measured average when you have run tests, then a benchmark's own cost per task,
   then the profile's token counts. The column says which.
 - **Value** is composite score per $/task, as a 0-100 index on a log scale. Free models are costed at a

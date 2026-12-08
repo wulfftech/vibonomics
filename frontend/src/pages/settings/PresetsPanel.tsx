@@ -111,7 +111,7 @@ export function PresetsPanel({
           <Alert color="yellow" variant="light" p="xs" icon={<KeyRound size={16} />} title="Add an OpenRouter API key">
             <Stack gap="xs" align="flex-start">
               <Text size="xs" id="new-preset-blocked">
-                Without one Vibonomics cannot read your presets, so New preset is off.
+                Needed to read your presets. New preset is off until then.
               </Text>
               <Button component={Link} to="/settings/providers?edit=openrouter" size="compact-sm" variant="default">
                 Add the key
@@ -137,8 +137,7 @@ export function PresetsPanel({
         {catalog.failure !== null && (
           <Alert color="red" variant="light" p="xs" title="Could not read the presets">
             <Text size="xs">
-              {catalog.failure} Use Refresh above to try again; if it keeps failing, check the OpenRouter key under
-              Settings, Providers.
+              {catalog.failure} Refresh to retry. If it keeps failing, check the key in Settings, Providers.
             </Text>
           </Alert>
         )}
@@ -172,7 +171,7 @@ export function PresetsPanel({
             <Text size="sm" c="dimmed">
               {keyMissing
                 ? 'No presets to show until OpenRouter has a key.'
-                : 'No presets yet. Create one with New preset, or refresh to read your account.'}
+                : 'No presets yet. Add one with New preset, or Refresh.'}
             </Text>
           )}
           {entries.length > 0 && shown.length === 0 && (

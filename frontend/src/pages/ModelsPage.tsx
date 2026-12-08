@@ -310,7 +310,7 @@ export function ModelsPage() {
             describedBy={countId}
             emptyMessage={
               data.models.length === 0
-                ? 'No models yet. Enable a provider in Settings, or wait for the first refresh.'
+                ? 'No models yet. Enable a provider in Settings or wait for the first refresh.'
                 : 'No models match these filters.'
             }
           />
