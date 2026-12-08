@@ -119,15 +119,15 @@ class ScoringSettings(BaseModel):
     )
     prefer_own_tests: bool = Field(
         False,
-        description="When a model has enough graded own-test results, its own test score is its coding and agentic "
-        "score instead of being blended with third-party percentiles",
+        description="When a model's own test score counts (see prefer_own_tests_min_tasks), it replaces the "
+        "third-party percentiles of its dimension instead of being blended with them",
     )
     prefer_own_tests_min_tasks: int = Field(
         5,
         ge=1,
         le=200,
-        description="The fewest graded task results a model must have, summed over providers, before its own test "
-        "score replaces the computed one; a model tested on a handful of tasks is too noisy to override a benchmark",
+        description="The fewest graded task results, summed over providers, before a model's own test score counts "
+        "at all (agentic counts its agentic tasks only). A score from a handful of tasks is too noisy to rank on",
     )
     free_model_cost: float = Field(
         0.01,

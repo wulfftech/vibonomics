@@ -21,7 +21,7 @@ export function StopManaging({
   return (
     <>
       <Group justify="flex-start">
-        <Button variant="light" color="red" onClick={open}>
+        <Button variant="subtle" color="red" size="compact-sm" onClick={open}>
           Stop managing
         </Button>
       </Group>

@@ -97,8 +97,8 @@ class LiveBenchSource(BenchmarkSource):
         id="livebench",
         name="LiveBench",
         homepage=SITE,
-        description="LiveBench 2.0: contamination-limited suites where models do real long-horizon work. Uses the "
-        "Reasoning, Coding (bug fixes from real PRs) and Long Agentic suites, with cost per task.",
+        description="LiveBench 2.0 Reasoning, Coding and Long Agentic suites, built to limit contamination, with "
+        "cost per task.",
         license="Unspecified (code Apache-2.0)",
         attribution="Data: LiveBench (livebench.ai), sponsored by Abacus.AI",
         default_enabled=False,

@@ -7,12 +7,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
-from vibonomics import events, jobs
+from vibonomics import crypto, events, jobs
 from vibonomics.api import benchmarks as benchmarks_api
 from vibonomics.api import settings as settings_api
 from vibonomics.catalog.modelsdev import ModelsDevCatalog
 from vibonomics.db import init_db, session_scope
-from vibonomics.orm import BenchmarkScore, ModelAlias
+from vibonomics.orm import BenchmarkScore, ModelAlias, ProviderConfig
 from vibonomics.settings_store import AppSettings, load_settings, save_settings
 
 AA = "artificial-analysis"
@@ -272,3 +272,22 @@ async def test_a_refresh_clears_the_rows_a_switched_off_source_left_behind(monke
     await jobs._refresh_benchmarks(0)
 
     assert (_stored(AA), _stored(OPEN)) == (0, 1)
+
+
+def test_openrouter_evals_borrow_an_enabled_openrouter_providers_key(client):
+    name = "Borrowed key test provider"
+
+    def source() -> dict:
+        sources = client.get("/api/settings").json()["sources"]
+        return next(s for s in sources if s["id"] == "openrouter-datasets")
+
+    with session_scope() as s:
+        s.execute(delete(ProviderConfig).where(ProviderConfig.type == "openrouter"))
+    try:
+        assert (source()["key_set"], source()["key_from_provider"]) == (False, False)
+        with session_scope() as s:
+            s.add(ProviderConfig(type="openrouter", name=name, enabled=True, api_key_enc=crypto.encrypt("sk-or-test")))
+        assert (source()["key_set"], source()["key_from_provider"]) == (False, True)
+    finally:
+        with session_scope() as s:
+            s.execute(delete(ProviderConfig).where(ProviderConfig.name == name))

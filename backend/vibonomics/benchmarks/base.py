@@ -52,6 +52,8 @@ class SourceSpec:
     requires_key: bool = False
     key_label: str | None = None
     key_url: str | None = None
+    provider_key_type: str | None = None
+    """With no key of its own, the source fetches with the API key of an enabled provider of this type."""
     terms_warning: str | None = None
     """Shown in Settings; the operator must acknowledge it before enabling the source."""
 

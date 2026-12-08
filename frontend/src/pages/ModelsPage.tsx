@@ -245,7 +245,11 @@ export function ModelsPage() {
   );
 
   const attributions = useMemo(
-    () => (settings.data?.sources ?? []).filter((source) => source.enabled).map((source) => source.attribution),
+    () =>
+      (settings.data?.sources ?? [])
+        .filter((source) => source.enabled)
+        // The footer already says "Scores:", so the "Data:" or "Source:" each attribution opens with would repeat it.
+        .map((source) => source.attribution.replace(/^(Data|Source):\s*/, '')),
     [settings.data],
   );
 
@@ -323,11 +327,11 @@ export function ModelsPage() {
             <Text size="xs" c="dimmed">
               Prices: provider APIs and pricing pages, models.dev
             </Text>
-            {attributions.map((attribution) => (
-              <Text key={attribution} size="xs" c="dimmed">
-                Scores: {attribution}
+            {attributions.length > 0 && (
+              <Text size="xs" c="dimmed">
+                Scores: {attributions.join(' · ')}
               </Text>
-            ))}
+            )}
           </Stack>
         </Stack>
       )}

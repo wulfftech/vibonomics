@@ -197,7 +197,7 @@ def own_tests(client):
                     provider_config_id=provider.id,
                     model_id=OWN_MODEL,
                     task_id=f"t{n}",
-                    category="chat",
+                    category="agentic_coding",
                     status="passed",
                     score=90.0,
                 )
@@ -263,12 +263,13 @@ def test_the_value_api_and_the_models_list_follow_the_prefer_own_tests_setting(o
     assert _ask(client, [OWN_MODEL], task=TASK)["models"][0]["score"] == 81.0
 
 
-def test_a_model_below_the_minimum_task_count_keeps_its_computed_scores_in_the_api(own_tests, client):
+def test_a_model_below_the_minimum_task_count_keeps_only_its_third_party_scores_in_the_api(own_tests, client):
     _prefer_own_tests(True, min_tasks=7)  # the model has six graded tasks
 
+    # Below the minimum the own tests do not count at all, so coding is the third-party percentile alone.
     asked = _ask(client, [OWN_MODEL], task=TASK, dimension="coding")["models"][0]
-    assert (asked["score"], asked["scores"]["own_test_preferred"]) == (60.0, False)
-    assert (_listed(client)["coding"], _listed(client)["own_test_preferred"]) == (60.0, False)
+    assert (asked["score"], asked["scores"]["own_test_preferred"]) == (20.0, False)
+    assert (_listed(client)["coding"], _listed(client)["own_test_preferred"]) == (20.0, False)
 
     _prefer_own_tests(True, min_tasks=6)
     assert _ask(client, [OWN_MODEL], task=TASK, dimension="coding")["models"][0]["score"] == 90.0

@@ -183,14 +183,15 @@ class OpenRouterDatasetsSource(BenchmarkSource):
         id="openrouter-datasets",
         name="OpenRouter evals & datasets",
         homepage=RANKINGS_URL,
-        description="OpenRouter's own GPQA Diamond and tau-bench (airline) runs with cost per task, plus the "
-        "median cost of a 10-49 turn agent session per model. Needs any OpenRouter API key.",
+        description="OpenRouter's GPQA Diamond and tau-bench airline runs with cost per task, plus median agent "
+        "session cost.",
         license="CC BY 4.0 (datasets); OpenRouter evals: attribution required",
         attribution="Source: OpenRouter (openrouter.ai/rankings)",
         default_enabled=True,
         requires_key=True,
         key_label="OpenRouter API key",
         key_url="https://openrouter.ai/settings/keys",
+        provider_key_type="openrouter",
         metrics=(
             MetricSpec(
                 "tau_bench_airline",

@@ -124,6 +124,17 @@ def test_snippets_parse_and_are_complete(name):
         assert set(s.to_dict()) == {"id", "harness", "title", "language", "content", "filename", "notes", "docs_url"}
 
 
+NOTE_WORD_LIMIT = 40
+
+
+@pytest.mark.parametrize("name", CONTEXTS)
+def test_notes_stay_short(name):
+    # Notes show under each snippet in the Config tab; anything longer belongs in the linked docs.
+    for s in generate(CONTEXTS[name]):
+        words = len((s.notes or "").split())
+        assert words <= NOTE_WORD_LIMIT, f"{s.id} note is {words} words (limit {NOTE_WORD_LIMIT}): {s.notes}"
+
+
 def test_openrouter():
     ctx = CONTEXTS["openrouter"]
     s = by_id(generate(ctx))
@@ -284,7 +295,10 @@ def test_provider_with_anthropic_base_url():
     assert claude["ANTHROPIC_AUTH_TOKEN"] == "<paste your DEEPSEEK_API_KEY value>"
     assert claude["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "128000"
     assert claude["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "8000"
-    assert "non-Claude" in s["claude-code"].notes
+    notes = s["claude-code"].notes
+    assert "Non-Claude models: unsupported" in notes
+    assert "never commit the key" in notes and "/logout" in notes
+    assert 'export ANTHROPIC_AUTH_TOKEN="$DEEPSEEK_API_KEY"' in notes
 
     # OpenAI-compatible wire: Copilot and Crush stay on chat completions.
     assert parse(s["vscode-copilot"])[0]["apiType"] == "chat-completions"
@@ -373,7 +387,7 @@ def test_a_variant_rides_on_the_model_id_of_every_snippet():
     snippets = routed(variant="floor")
     for s in snippets.values():
         assert f"{MODEL}:floor" in s.content, s.id
-        assert "does not pin" not in (s.notes or ""), s.id
+        assert "Can't pin" not in (s.notes or ""), s.id
 
 
 def test_pinning_puts_a_provider_block_where_the_harness_has_room():
@@ -394,10 +408,10 @@ def test_pinning_puts_a_provider_block_where_the_harness_has_room():
 def test_a_harness_without_room_says_it_cannot_pin():
     snippets = routed(provider="deepinfra/fp8")
     for harness in ("cline", "roo-code", "kilo-code", "claude-code", "codex", "zed", "crush", "goose"):
-        assert "does not pin deepinfra/fp8" in snippets[harness].notes, harness
+        assert "Can't pin deepinfra/fp8" in snippets[harness].notes, harness
     assert "second file" in snippets["aider"].notes
     for harness in ("vscode-copilot", "continue", "opencode", "aider-routing", "curl", "python"):
-        assert "does not pin" not in snippets[harness].notes, harness
+        assert "Can't pin" not in snippets[harness].notes, harness
 
 
 def test_allowing_fallbacks_drops_the_flag_that_forbids_them():

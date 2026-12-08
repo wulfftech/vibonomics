@@ -107,8 +107,8 @@ class TerminalBenchSource(BenchmarkSource):
         id="terminal-bench",
         name="Terminal-Bench 4.0",
         homepage="https://www.tbench.ai",
-        description="Hard, realistic terminal tasks solved end-to-end by an agent harness (Claude Code, Codex, "
-        "mini-swe-agent...). Best submission per model and effort; reports cost and tokens per task.",
+        description="Hard terminal tasks solved end to end by agent harnesses. Best run per model, with cost and "
+        "tokens per task.",
         license="Apache-2.0",
         attribution="Data: Terminal-Bench (tbench.ai), harbor-framework/terminal-bench on GitHub, Apache-2.0",
         default_enabled=True,

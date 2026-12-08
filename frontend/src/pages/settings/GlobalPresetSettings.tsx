@@ -32,14 +32,12 @@ export function GlobalPresetSettings({
           <BlocklistField
             label="Blocked models"
             description="Matches the model id, e.g. openai/gpt-5 or *:free"
-            placeholder="openai/*"
             value={presets.blocked_models}
             onChange={(blocked_models) => onChange({ blocked_models })}
           />
           <BlocklistField
             label="Blocked providers"
             description="Matches a provider's tag and name, e.g. deepinfra"
-            placeholder="deepinfra"
             value={presets.blocked_providers}
             onChange={(blocked_providers) => onChange({ blocked_providers })}
           />

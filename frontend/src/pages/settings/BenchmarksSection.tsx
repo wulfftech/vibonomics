@@ -109,7 +109,9 @@ function SourceCard({
             </Tooltip>
           ))}
         </Group>
-        {enabled && source.requires_key && !source.key_set && <NoKeyWarning source={source} />}
+        {enabled && source.requires_key && !source.key_set && !source.key_from_provider && (
+          <NoKeyWarning source={source} />
+        )}
         {source.requires_key && (
           <SecretInput
             label={source.key_label ?? 'API key'}
@@ -121,6 +123,7 @@ function SourceCard({
               ) : undefined
             }
             stored={source.key_set}
+            fallback={source.key_from_provider ? "Not set: uses the provider's key" : undefined}
             value={keyValue}
             onChange={onKey}
           />

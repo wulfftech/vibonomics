@@ -236,13 +236,13 @@ def _window(ctx: SnippetContext) -> tuple[int, int, bool]:
 
 def _guess_note(ctx: SnippetContext) -> str:
     _, _, guessed = _window(ctx)
-    return " Some token limits are estimates (the catalogue doesn't list them); adjust them." if guessed else ""
+    return " Some token limits are estimates; adjust them." if guessed else ""
 
 
 def _limit_note(ctx: SnippetContext) -> str:
     """Note for configs that only carry a ``limit`` block when the context size is known."""
     if not ctx.context_length:
-        return " The catalogue has no context size for this model: add limit.context and limit.output yourself."
+        return " The catalogue has no context size: add limit.context and limit.output yourself."
     return " limit.output is an estimate." if not ctx.max_output else ""
 
 
@@ -325,21 +325,15 @@ def _vscode_copilot(ctx: SnippetContext) -> Snippet:
         }
     ]
     notes = (
-        "Run 'Chat: Manage Language Models' > Add Models > Custom Endpoint; VS Code opens chatLanguageModels.json. "
-        "Add this entry to the array. VS Code asks for the key once (the ${input:...} variable) and keeps it in "
-        f"secret storage: paste your {ctx.env_key} value. This replaces the deprecated "
-        "github.copilot.chat.customOAIModels setting. If your provider is in the built-in list under Add Models, "
-        "picking it there discovers models automatically. Copilot Business/Enterprise admins can disable BYOK."
+        "In 'Chat: Manage Language Models' > Add Models > Custom Endpoint, add this to the array. VS Code asks once "
+        f"for your {ctx.env_key} value."
     )
     if ctx.tool_call is None:
-        notes += " Tool calling is assumed; set toolCalling to false if agent requests fail."
+        notes += " If agent requests fail, set toolCalling to false."
     elif ctx.tool_call is False:
-        notes += " This model doesn't support tool calling, so it won't appear for agent sessions."
+        notes += " Without tool calling it won't appear for agent sessions."
     if pin:
-        notes += (
-            " modelOptions holds request parameters sent with every request, but its docs only show temperature and "
-            "top_p: check OpenRouter's Activity page to confirm the provider block arrives."
-        )
+        notes += " Check OpenRouter's Activity page that the provider block arrives."
     return Snippet(
         id="vscode-copilot",
         harness="VS Code Copilot",
@@ -382,9 +376,8 @@ def _continue(ctx: SnippetContext) -> Snippet:
         f"      maxTokens: {min(output, _OUTPUT_CAP)}",
     ]
     notes = (
-        "Merge the models entry into ~/.continue/config.yaml (Windows: %USERPROFILE%\\.continue\\config.yaml); "
-        "Continue reloads on save. The ${{ secrets.* }} reference is resolved from a .env file: add "
-        f"{ctx.env_key}=... to ~/.continue/.env or <workspace>/.continue/.env."
+        "Merge into ~/.continue/config.yaml (Windows: %USERPROFILE%\\.continue\\config.yaml); it reloads on save. "
+        f"Add {ctx.env_key}=... to ~/.continue/.env or <workspace>/.continue/.env."
     )
     if pin := _pinned(ctx):
         lines += [
@@ -395,10 +388,7 @@ def _continue(ctx: SnippetContext) -> Snippet:
         ]
         if pin.get("allow_fallbacks") is False:
             lines.append("          allow_fallbacks: false")
-        notes += (
-            " extraBodyProperties is Continue's documented way to merge extra properties into the request body; "
-            "check OpenRouter's Activity page to confirm the provider block arrives."
-        )
+        notes += " Check OpenRouter's Activity page that the provider block arrives."
     return Snippet(
         id="continue",
         harness="Continue",
@@ -420,9 +410,8 @@ def _cline(ctx: SnippetContext) -> Snippet:
         language="text",
         content="\n".join([f"API Provider: {label}", *lines]) + "\n",
         notes=(
-            "Cline is configured in its settings panel (gear icon in the Cline view); enter these values there. "
-            "It stores them in ~/.cline/data/settings/providers.json, but that file format isn't documented for "
-            "hand editing."
+            "Enter these in Cline's settings panel (gear icon). The format of ~/.cline/data/settings/providers.json "
+            "isn't documented for hand editing."
         ),
         docs_url=f"https://docs.cline.bot/provider-config/{key}",
     )
@@ -438,10 +427,7 @@ def _roo(ctx: SnippetContext) -> Snippet | None:
         title="Settings panel values",
         language="text",
         content="\n".join([f"API Provider: {label}", *lines]) + "\n",
-        notes=(
-            "Enter these in Roo Code's settings panel (gear icon). Roo Code requires native tool calling, so the "
-            "model must support function calls."
-        ),
+        notes="Enter these in Roo Code's settings panel (gear icon). The model must support native tool calling.",
         docs_url=f"https://roocodeinc.github.io/Roo-Code/providers/{key}/",
     )
 
@@ -455,10 +441,7 @@ def _kilo(ctx: SnippetContext) -> Snippet:
             provider["options"] = {"baseURL": ctx.base_url}
         config["model"] = f"{native}/{ctx.model_id}"
         config["provider"] = {native: provider}
-        how = (
-            f"Kilo knows {native} natively: add your key under Settings > Providers. The models entry is merged "
-            "over Kilo's catalogue, and adds the model if the catalogue lacks it."
-        )
+        how = f"Kilo knows {native}: add your key under Settings > Providers."
         docs = "https://kilo.ai/docs/ai-providers/openrouter" if native == "openrouter" else None
     else:
         config["model"] = f"openai-compatible/{ctx.model_id}"
@@ -470,7 +453,7 @@ def _kilo(ctx: SnippetContext) -> Snippet:
         }
         how = (
             f"The key is read from {ctx.env_key}; {{env:...}} only resolves in the global config, not in a repo's "
-            "kilo.json. Settings > Providers > Custom provider is the UI equivalent."
+            "kilo.json."
         )
         docs = None
     return Snippet(
@@ -480,8 +463,7 @@ def _kilo(ctx: SnippetContext) -> Snippet:
         language="json",
         filename="~/.config/kilo/kilo.jsonc",
         content=_json(config),
-        notes=f"Merge into the global Kilo Code config (used by the VS Code extension and the CLI). {how}"
-        + ("" if native else _limit_note(ctx)),
+        notes=f"Merge into the global Kilo Code config. {how}" + ("" if native else _limit_note(ctx)),
         docs_url=docs or "https://kilo.ai/docs/code-with-ai/agents/custom-models",
     )
 
@@ -494,10 +476,7 @@ def _claude_code(ctx: SnippetContext) -> Snippet | None:
     if not root:
         return None
     if _is_anthropic_first_party(ctx):
-        auth = (
-            "Claude Code uses ANTHROPIC_API_KEY from your environment (approve it once when prompted) or your "
-            "/login session."
-        )
+        auth = "Claude Code uses ANTHROPIC_API_KEY (approve it once when prompted) or your /login session."
         if ctx.env_key != "ANTHROPIC_API_KEY":
             auth += f' To reuse {ctx.env_key}: export ANTHROPIC_API_KEY="${ctx.env_key}".'
         return Snippet(
@@ -528,18 +507,12 @@ def _claude_code(ctx: SnippetContext) -> Snippet | None:
         if ctx.max_output and ctx.max_output < 32_000:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(ctx.max_output)
     notes = (
-        "Merge into ~/.claude/settings.json (or an untracked .claude/settings.local.json) and replace the "
-        f"placeholder with your {ctx.env_key} value, or drop that line and export "
-        f'ANTHROPIC_AUTH_TOKEN="${ctx.env_key}" in your shell. Never put the key in a committed '
-        ".claude/settings.json. Run /logout first if you were signed in with a Claude account; /status should show "
-        "the base URL and ANTHROPIC_AUTH_TOKEN. Every model alias, background task and subagent is pinned to this "
-        "model so nothing falls back to a model the endpoint doesn't serve."
+        "Merge into ~/.claude/settings.json or untracked .claude/settings.local.json; never commit the key. Replace "
+        f'the placeholder with your {ctx.env_key} or drop it and export ANTHROPIC_AUTH_TOKEN="${ctx.env_key}". '
+        "Run /logout first if signed in."
     )
     if not claude_model:
-        notes += (
-            " Anthropic doesn't support Claude Code with non-Claude models; results depend on the provider's "
-            "Anthropic compatibility."
-        )
+        notes += " Non-Claude models: unsupported by Anthropic."
     return Snippet(
         id="claude-code",
         harness="Claude Code",
@@ -565,7 +538,7 @@ def _opencode(ctx: SnippetContext) -> Snippet:
             provider["options"] = {"baseURL": ctx.base_url}
         config["model"] = f"{native}/{ctx.model_id}"
         config["provider"] = {native: provider}
-        auth = f"OpenCode knows {native} natively: run /connect, or export its standard key variable."
+        auth = f"OpenCode knows {native}: run /connect, or export its standard key variable."
     else:
         pid = _slug(ctx.spec.type)
         config["model"] = f"{pid}/{ctx.model_id}"
@@ -578,8 +551,6 @@ def _opencode(ctx: SnippetContext) -> Snippet:
             }
         }
         auth = f"The key is read from {ctx.env_key}."
-    if pin:
-        auth += " The provider block under the model's options is OpenCode's documented OpenRouter routing."
     return Snippet(
         id="opencode",
         harness="OpenCode",
@@ -587,10 +558,7 @@ def _opencode(ctx: SnippetContext) -> Snippet:
         language="json",
         filename="opencode.json",
         content=_json(config),
-        notes=(
-            "Use as <project>/opencode.json or merge into ~/.config/opencode/opencode.json. "
-            f"{auth} Written in the V1 format, which OpenCode 2 also reads unchanged."
-        )
+        notes=f"Use as <project>/opencode.json or merge into ~/.config/opencode/opencode.json. {auth}"
         + ("" if native else _limit_note(ctx)),
         docs_url="https://opencode.ai/docs/providers/",
     )
@@ -631,18 +599,10 @@ def _codex(ctx: SnippetContext) -> Snippet | None:
     ]
     notes = (
         "Put this in ~/.codex/config.toml (Codex ignores provider settings in a project .codex/config.toml) and "
-        f"export {ctx.env_key}. Codex only speaks the OpenAI Responses API."
+        f"export {ctx.env_key}."
     )
     if ctx.spec.custom and ctx.responses_api is None:
-        notes += (
-            " Check that your endpoint implements /responses: many OpenAI-compatible servers only offer "
-            "/chat/completions."
-        )
-    if _is_openrouter(ctx):
-        notes += (
-            " OpenRouter's own guide uses a [model_providers.openrouter.auth] command instead of env_key so that "
-            "Codex also loads OpenRouter's model catalogue."
-        )
+        notes += " Your endpoint must serve /responses, not just /chat/completions."
     return Snippet(
         id="codex",
         harness="Codex CLI",
@@ -670,9 +630,8 @@ def _aider(ctx: SnippetContext) -> Snippet:
     else:
         lines = [f"model: {_yq(f'openai/{ctx.model_id}')}", f"openai-api-base: {_yq(ctx.base_url)}"]
         notes = (
-            f'The openai/ prefix reads OPENAI_API_KEY: export OPENAI_API_KEY="${ctx.env_key}" rather than putting '
-            "the key in this file. Aider warns about context size for models LiteLLM doesn't know; describe them in "
-            ".aider.model.metadata.json to silence it."
+            f'The openai/ prefix reads OPENAI_API_KEY: export OPENAI_API_KEY="${ctx.env_key}"; keep the key out of '
+            "this file. Describe the model in .aider.model.metadata.json to silence context-size warnings."
         )
         docs = "https://aider.chat/docs/llms/openai-compat.html"
     return Snippet(
@@ -682,7 +641,7 @@ def _aider(ctx: SnippetContext) -> Snippet:
         language="yaml",
         filename=".aider.conf.yml",
         content="\n".join(lines) + "\n",
-        notes="Put this in ~/.aider.conf.yml or the root of your git repo, or pass the same values as flags. " + notes,
+        notes="Put this in ~/.aider.conf.yml or your git repo root. " + notes,
         docs_url=docs,
     )
 
@@ -709,8 +668,8 @@ def _aider_routing(ctx: SnippetContext) -> Snippet | None:
         filename=".aider.model.settings.yml",
         content="\n".join(lines) + "\n",
         notes=(
-            "Save beside .aider.conf.yml, in your home directory or the root of your git repo. Aider adds extra_body "
-            "to every request for this model; the name must match the model line in .aider.conf.yml."
+            "Save beside .aider.conf.yml, in your home directory or git repo root. The name must match the model "
+            "line in .aider.conf.yml."
         ),
         docs_url="https://aider.chat/docs/llms/openrouter.html",
     )
@@ -777,8 +736,8 @@ def _zed(ctx: SnippetContext) -> Snippet:
             "language_models": {"openai_compatible": {pid: {"api_url": ctx.base_url, "available_models": [model]}}}
         }
         notes = (
-            f"Zed reads the key from {zed_env} (provider id in upper snake case) or the provider settings UI; never "
-            "put keys in settings.json. Pick the model in the Agent Panel model selector."
+            f"Zed reads the key from {zed_env} or the provider settings UI; never put keys in settings.json. Pick "
+            "the model in the Agent Panel."
         )
         if zed_env != ctx.env_key:
             notes += f' To reuse {ctx.env_key}: export {zed_env}="${ctx.env_key}".'
@@ -790,7 +749,7 @@ def _zed(ctx: SnippetContext) -> Snippet:
         language="json",
         filename="~/.config/zed/settings.json",
         content=_json(config),
-        notes="Merge into Zed's settings.json (zed: open settings file). " + notes + _guess_note(ctx),
+        notes="Merge into settings.json (zed: open settings file). " + notes + _guess_note(ctx),
         docs_url=docs,
     )
 
@@ -836,9 +795,8 @@ def _crush(ctx: SnippetContext) -> Snippet:
         filename="~/.config/crush/crushrc",
         content="\n".join([*provider, "", *model]) + "\n",
         notes=(
-            "Append to ~/.config/crush/crushrc (Windows: %USERPROFILE%\\.config\\crush\\crushrc), which replaces the "
-            f"deprecated crush.json. Set {ctx.env_key} in your environment before starting Crush, then pick the "
-            "model in the model switcher."
+            "Append to ~/.config/crush/crushrc (Windows: %USERPROFILE%\\.config\\crush\\crushrc). Set "
+            f"{ctx.env_key} before starting Crush, then pick the model in the model switcher."
         )
         + _guess_note(ctx),
         docs_url="https://github.com/charmbracelet/crush#custom-providers",
@@ -896,8 +854,6 @@ def _goose(ctx: SnippetContext) -> Snippet:
         f"%APPDATA%\\Block\\goose\\config\\custom_providers\\{name}.json), export {ctx.env_key}, then run "
         f"`goose session start --provider {name}` or pick it in goose Desktop."
     )
-    if _is_openrouter(ctx):
-        notes += " goose also has a built-in OpenRouter provider (goose configure)."
     if not ctx.context_length:
         notes += " context_limit is an estimate."
     return Snippet(
@@ -1024,19 +980,16 @@ def generate(ctx: SnippetContext) -> list[Snippet]:
         two_files = any(s.id == "aider-routing" for s in snippets)
         for s in snippets:
             if s.id == "aider" and two_files:
-                s.notes = (s.notes or "") + " Aider keeps the provider pin in a second file: see the next tab."
+                s.notes = (s.notes or "") + " The provider pin goes in a second file: see the next tab."
             elif s.id not in _CAN_PIN:
-                s.notes = (s.notes or "") + (
-                    f" This config has no place for a provider setting, so it does not pin {slug}: requests route as "
-                    "OpenRouter decides."
-                )
+                s.notes = (s.notes or "") + f" Can't pin {slug}: OpenRouter picks the provider."
     if ctx.client_restricted:
         # Advice only: nothing here sends another client's identity or routes around the restriction.
         client = _RESTRICTED_CLIENTS.get(ctx.client_restricted, ctx.client_restricted)
         for s in snippets:
             if s.id != ctx.client_restricted:
                 s.notes = (s.notes or "") + (
-                    f" {ctx.model_name} is a free model that works only from the {client} client: "
-                    "any other client gets HTTP 403, even with a valid key. Use a paid or Go model here."
+                    f" {ctx.model_name} works only from the {client} client (HTTP 403 elsewhere): "
+                    "use a paid or Go model."
                 )
     return snippets

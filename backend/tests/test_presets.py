@@ -1126,7 +1126,7 @@ def _tested_well(model_id: str = "acme/steady", tasks: int = 5) -> None:
                     model_id=model_id,
                     canonical_id=canonical,
                     task_id=f"t{n}",
-                    category="chat",
+                    category="agentic_coding",
                     status="passed",
                     score=100.0,
                 )
@@ -1166,7 +1166,8 @@ def test_a_preset_with_no_choice_of_its_own_follows_the_global_setting(client):
 
 def test_the_preference_still_waits_for_the_minimum_number_of_graded_tasks(client):
     _tested_well(tasks=4)  # one short of the default five
-    assert _ranked_preferring(True, False) == ["acme/best", "acme/steady", "acme/pricey"]
+    # Its own tests do not count at all yet, and its weak third-party scores alone miss the preset's minimum.
+    assert _ranked_preferring(True, False) == ["acme/best", "acme/pricey"]
 
 
 def test_the_choice_changes_which_model_the_plan_leads_with_and_the_plan_says_which_scores_it_used(client):

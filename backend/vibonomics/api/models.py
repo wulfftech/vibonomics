@@ -46,6 +46,8 @@ class ScoresOut(BaseModel):
 class TestSummaryOut(BaseModel):
     score: float | None = None
     tasks: int = 0
+    errors: int = 0
+    """Results that errored without a grade (rate limits, refused calls); they stay out of ``score``."""
     runs: int = 0
     last_run_at: datetime | None = None
     tokens_per_task: int | None = None
@@ -178,6 +180,7 @@ def list_models(session: Session = Depends(get_session)) -> ModelsResponse:
             now,
         )
         for m in session.scalars(query)
+        if not m.generates_media
     ]
     return ModelsResponse(
         generated_at=now,

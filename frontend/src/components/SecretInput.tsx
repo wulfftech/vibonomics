@@ -15,6 +15,7 @@ export function SecretInput({
   value,
   onChange,
   required,
+  fallback,
 }: {
   label: ReactNode;
   description?: ReactNode;
@@ -26,6 +27,8 @@ export function SecretInput({
   value: string | null;
   onChange: (value: string | null) => void;
   required?: boolean;
+  /** Shown in place of "Not set" when an unset value falls back to another one. */
+  fallback?: string;
 }) {
   const removing = value === '';
   const placeholder = locked
@@ -34,7 +37,7 @@ export function SecretInput({
       ? 'Will be removed on save'
       : stored
         ? 'Stored — type to replace'
-        : 'Not set';
+        : (fallback ?? 'Not set');
 
   const input = (
     <PasswordInput

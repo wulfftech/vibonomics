@@ -205,7 +205,7 @@ def judges(session: Session = Depends(get_session)) -> list[JudgeOut]:
     for m in session.scalars(
         select(Model).where(Model.provider_config_id.in_(providers.keys()), Model.active.is_(True))
     ):
-        if m.tool_call is False:
+        if m.tool_call is False or m.generates_media:
             continue
         provider = providers[m.provider_config_id]
         if not _judge_supported(provider, m):

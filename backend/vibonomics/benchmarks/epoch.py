@@ -110,8 +110,8 @@ class EpochSource(BenchmarkSource):
         id="epoch",
         name="Epoch AI Benchmarking Hub",
         homepage="https://epoch.ai/benchmarks",
-        description="Epoch Capabilities Index (a single general-capability scale built from dozens of "
-        "benchmarks) plus Epoch's own SWE-bench Verified and MirrorCode runs.",
+        description="Epoch Capabilities Index, fitted across dozens of benchmarks, plus Epoch's SWE-bench Verified "
+        "and MirrorCode runs.",
         license="CC BY 4.0",
         attribution="Data: Epoch AI, 'Capabilities & benchmarking', epoch.ai/benchmarks, CC BY 4.0",
         default_enabled=True,

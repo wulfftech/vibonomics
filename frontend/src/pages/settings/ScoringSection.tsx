@@ -192,7 +192,7 @@ export function ScoringSection() {
           </Title>
           <Switch
             label="Prefer my own test scores"
-            description="Coding and agentic become your own test score alone, without third-party benchmarks. Intelligence stays as computed."
+            description="A counting own score replaces the benchmarks for coding and agentic. Intelligence stays as computed."
             checked={scoring.prefer_own_tests}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
@@ -201,12 +201,11 @@ export function ScoringSection() {
           />
           <NumberInput
             label="Fewest graded tasks"
-            description="Minimum graded results, summed over providers, before a model's own score replaces coding and agentic. 1–200."
+            description="Graded results, over all providers, before an own score counts. Agentic counts agentic tasks. 1–200."
             min={MIN_TASKS}
             max={MAX_TASKS}
             allowDecimal={false}
             w={260}
-            disabled={!scoring.prefer_own_tests}
             value={scoring.prefer_own_tests_min_tasks}
             onChange={(next) =>
               update((old) => ({

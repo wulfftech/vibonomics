@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpendBucket, SpendOut } from '../api/types';
+import { keyLabel } from '../lib/usageKeys';
 import { UsagePage } from './UsagePage';
 
 let canChange = true;
@@ -354,5 +355,18 @@ describe('UsagePage', () => {
     renderPage();
     expect(await screen.findByText(/Check back after the next pull/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fetch spend history' })).toBeNull();
+  });
+});
+
+describe('keyLabel', () => {
+  it('adds the start of the hash only when two keys share a name', () => {
+    const keys = [
+      { hash: 'abc123def', name: 'ClaudeCode' },
+      { hash: 'fff999aaa', name: 'ClaudeCode' },
+      { hash: '000111222', name: 'Stonks' },
+    ];
+    expect(keyLabel(keys, keys[0])).toBe('ClaudeCode #abc123');
+    expect(keyLabel(keys, keys[1])).toBe('ClaudeCode #fff999');
+    expect(keyLabel(keys, keys[2])).toBe('Stonks');
   });
 });

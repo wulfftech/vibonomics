@@ -12,7 +12,8 @@ from ..benchmarks.registry import SOURCES
 from ..config import get_config
 from ..db import get_session
 from ..jobs import purge_unused_benchmark_rows
-from ..orm import BenchmarkScore
+from ..orm import BenchmarkScore, ProviderConfig
+from ..provider_service import provider_api_key
 from ..settings_store import AppSettings, BenchmarkSourceSettings, load_settings, save_settings
 from .auth import is_authenticated
 
@@ -43,6 +44,8 @@ class BenchmarkSourceOut(BaseModel):
     metrics: list[MetricOut]
     enabled: bool
     key_set: bool
+    key_from_provider: bool = False
+    """No key of its own, but an enabled provider's key is used instead (see SourceSpec.provider_key_type)."""
     key_hint: str | None
     records: int
     matched: int
@@ -90,6 +93,7 @@ def _out(session: Session, settings: AppSettings) -> SettingsOut:
             ).group_by(BenchmarkScore.source)
         )
     }
+    providers = list(session.scalars(select(ProviderConfig).where(ProviderConfig.enabled.is_(True))))
     sources = []
     for sid, cls in SOURCES.items():
         spec = cls.spec
@@ -112,6 +116,8 @@ def _out(session: Session, settings: AppSettings) -> SettingsOut:
                 metrics=[MetricOut(**m.__dict__) for m in spec.metrics],
                 enabled=src.enabled,
                 key_set=bool(key),
+                key_from_provider=not key
+                and bool(spec.provider_key_type and provider_api_key(providers, spec.provider_key_type)),
                 key_hint=crypto.mask(key),
                 records=total,
                 matched=matched,

@@ -81,22 +81,18 @@ describe('ScoringSection: preferring your own test scores', () => {
     const toggle = await screen.findByRole('switch', { name: SWITCH });
     expect(toggle).not.toBeChecked();
     expect(screen.getByLabelText(FEWEST)).toHaveValue('5');
-    expect(screen.getByText(/Coding and agentic become your own test score alone/)).toBeInTheDocument();
+    expect(screen.getByText(/replaces the benchmarks for coding and agentic/)).toBeInTheDocument();
     expect(screen.getByText(/Intelligence stays as computed/)).toBeInTheDocument();
   });
 
-  it('keeps the minimum disabled while the switch is off, and enables it with the switch', async () => {
+  it('keeps the minimum editable whatever the switch says, since it gates every own score', async () => {
     serve();
     const user = userEvent.setup();
     renderSection();
     const toggle = await screen.findByRole('switch', { name: SWITCH });
-    expect(screen.getByLabelText(FEWEST)).toBeDisabled();
-
+    expect(screen.getByLabelText(FEWEST)).toBeEnabled();
     await user.click(toggle);
     expect(screen.getByLabelText(FEWEST)).toBeEnabled();
-
-    await user.click(toggle);
-    expect(screen.getByLabelText(FEWEST)).toBeDisabled();
   });
 
   it('saves the switch and the minimum with the rest of the scoring settings', async () => {

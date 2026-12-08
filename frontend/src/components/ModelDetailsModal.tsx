@@ -18,6 +18,7 @@ import { ExternalLink } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useModelDetail } from '../api/models';
 import type { ModelDetail, UsageProfile } from '../api/types';
+import { gradedHint } from '../lib/modelText';
 import { compactTokens, dateOnly, dateTime, DASH, discountLabel, integer, money, relativeTime } from '../lib/format';
 import { enrichModels, listPrices, type EnrichedModel } from '../lib/modelTable';
 import {
@@ -64,8 +65,9 @@ function BoolBadge({ value, label }: { value: boolean | null; label: string }) {
       </Badge>
     );
   }
+  // A missing capability is outlined, so it reads quieter than the ones the model has rather than louder.
   return (
-    <Badge variant="light" color={value ? 'green' : 'gray'} size="sm">
+    <Badge variant={value ? 'light' : 'outline'} color={value ? 'green' : 'gray'} size="sm">
       {value ? label : `No ${label.toLowerCase()}`}
     </Badge>
   );
@@ -317,13 +319,9 @@ function OverviewTab({
             <BoolBadge value={row.tool_call} label="Tool calling" />
             <BoolBadge value={row.reasoning} label="Reasoning" />
             <BoolBadge value={row.open_weights} label="Open weights" />
-            {row.input_modalities.map((modality) => (
-              <Badge key={modality} variant="light" color="teal" size="sm">
-                {modality}
-              </Badge>
-            ))}
           </Group>
           <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
+            <Fact label="Accepts">{row.input_modalities.length > 0 ? row.input_modalities.join(', ') : DASH}</Fact>
             <Fact label="Context">{compactTokens(row.context_length)}</Fact>
             <Fact label="Max output">{compactTokens(row.max_output)}</Fact>
             <Fact label="Released">{dateOnly(row.release_date)}</Fact>
@@ -676,7 +674,7 @@ export function TestsTab({ detail }: { detail: ModelDetail }) {
     <Stack gap="md">
       {summary && (
         <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-          <ScoreCard label="Average score" value={summary.score} hint={`${summary.tasks} tasks`} />
+          <ScoreCard label="Average score" value={summary.score} hint={gradedHint(summary.tasks, summary.errors)} />
           <Card withBorder padding="sm">
             <Text size="xs" c="dimmed">
               Runs
@@ -831,7 +829,8 @@ export function ModelDetailsModal({
             </Group>
             <ModelBadges row={data.row} />
           </Group>
-          <Tabs defaultValue="overview" keepMounted={false}>
+          {/* A floor under the panels, so switching to a short tab does not pull the window up under the pointer. */}
+          <Tabs defaultValue="overview" keepMounted={false} styles={{ panel: { minHeight: 380 } }}>
             <Tabs.List>
               <Tabs.Tab value="overview">Overview</Tabs.Tab>
               <Tabs.Tab value="scores">Scores</Tabs.Tab>

@@ -477,9 +477,11 @@ function ProviderRow({
         </Group>
       </Table.Td>
       <Table.Td>
-        <Group gap="xs" justify="flex-end" wrap="nowrap">
+        {/* Quiet buttons: on every row, filled ones (four red Deletes) outshouted the table they act on. */}
+        <Group gap={4} justify="flex-end" wrap="nowrap">
           <Button
-            variant="default"
+            variant="subtle"
+            color="gray"
             size="xs"
             loading={test.isPending}
             onClick={() =>
@@ -499,10 +501,10 @@ function ProviderRow({
           >
             Test
           </Button>
-          <Button variant="light" size="xs" disabled={type === undefined} onClick={onEdit}>
+          <Button variant="subtle" size="xs" disabled={type === undefined} onClick={onEdit}>
             Edit
           </Button>
-          <Button variant="light" color="red" size="xs" onClick={onDelete}>
+          <Button variant="subtle" color="red" size="xs" onClick={onDelete}>
             Delete
           </Button>
         </Group>
