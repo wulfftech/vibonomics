@@ -239,6 +239,14 @@ async def offers_for(models: dict[str, list[dict]], *, failing: frozenset[str] =
 
 
 @pytest.mark.asyncio
+async def test_the_keys_own_presets_are_not_listed_as_models():
+    # Since 2026-12 /models lists the key's presets as "@preset/<slug>", next to the models.
+    offers, routes = await offers_for({"acme/model": [endpoint("Acme", 0.1, 0.4)], "@preset/vibonomics-1": []})
+    assert list(offers) == ["acme/model"]
+    assert not routes["@preset/vibonomics-1"].called
+
+
+@pytest.mark.asyncio
 async def test_a_stealth_model_gets_its_endpoint_with_zero_prices_kept_as_zero():
     offer = await offer_for(listing("stealth/crouton-alpha", 0.0, 0.0), [stealth_endpoint()])
     assert offer.is_free

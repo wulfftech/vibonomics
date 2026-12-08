@@ -103,7 +103,8 @@ class OpenRouterAdapter(ProviderAdapter):
         catalog = self.ctx.catalog
         for m in data.get("data", []):
             mid = m.get("id")
-            if not mid:
+            # The key's own presets come back as "@preset/<slug>": they route to models, they aren't models.
+            if not mid or mid.startswith("@"):
                 continue
             pricing = m.get("pricing") or {}
             price = Price(
