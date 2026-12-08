@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibonomics"
-version = "0.2.0"
+version = "1.2.1"
 description = "Self-hosted LLM model, price and performance analysis"
 requires-python = ">=3.12"
 dependencies = [

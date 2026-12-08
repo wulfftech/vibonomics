@@ -17,8 +17,8 @@ It reads from providers and leaderboards and does not sit in front of your infer
 lives in one SQLite file, and nothing is sent anywhere except the requests you enable. Two containers:
 the app, and a sandbox sidecar that runs model-written code with no secrets and no network.
 
-**Status: 0.2.0, pre-1.0.** The UI and most of the API are settled; the database schema and a few
-response shapes may change between releases. One maintainer. Run on Windows (development) and Linux
+**Status: 1.2.1, ready for use.** Migrations run at startup, so an upgrade keeps your data and settings.
+One maintainer. Run on Windows (development) and Linux
 (Docker). macOS is untested, as in, nobody has tried that.
 
 ## Best-value presets on OpenRouter
