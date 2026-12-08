@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ModelRow } from '../../api/types';
 import { discountLabel } from '../../lib/format';
-import { modelBadgeLabels } from '../../lib/modelText';
+import { modelBadgeLabels, modelSubline } from '../../lib/modelText';
 import { tone } from '../../lib/tone';
 import { CompositeCell, ModelNameCell, OWN_TEST_NOTE, ScoreNumber } from './cells';
 
@@ -162,5 +162,14 @@ describe('the own-test marker', () => {
     );
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByText('tested 81')).toBeInTheDocument();
+  });
+});
+
+describe('modelSubline', () => {
+  it('flags image input after the other capabilities', () => {
+    expect(modelSubline({ ...row, input_modalities: ['text', 'image'] })).toBe(
+      'deepseek · 1M ctx · tools · reasoning · images',
+    );
+    expect(modelSubline(row)).not.toContain('images');
   });
 });

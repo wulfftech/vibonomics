@@ -1,4 +1,5 @@
 import type { ModelRow, ProviderOut, UsageProfile } from '../api/types';
+import { acceptsImages } from './modelText';
 import {
   blendedPrice,
   effectiveInputPrice,
@@ -204,6 +205,7 @@ export const QUICK_FILTERS = [
   { value: 'discounted', label: 'Discounted' },
   { value: 'scored', label: 'Scored' },
   { value: 'tools', label: 'Tool calling' },
+  { value: 'images', label: 'Image input' },
   { value: 'testable', label: 'Testable' },
 ] as const;
 
@@ -392,6 +394,8 @@ function matchesChip(model: EnrichedModel, chip: QuickFilter): boolean {
       return (row.discount ?? 0) > 0 || row.price_drop || row.new_discount;
     case 'tools':
       return row.tool_call === true;
+    case 'images':
+      return acceptsImages(row);
     case 'testable':
       return row.testable;
   }

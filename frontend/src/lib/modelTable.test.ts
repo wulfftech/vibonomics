@@ -188,6 +188,18 @@ describe('filterModels', () => {
     expect(filterModels(enriched, filters({ chips: ['scored', 'free'] })).map((m) => m.row.name)).toEqual(['Bravo']);
   });
 
+  it('keeps only models that take images under the Image input chip', () => {
+    const mixed = enrichModels(
+      [
+        { ...rows[0], input_modalities: ['text', 'image'] },
+        { ...rows[1], input_modalities: ['text'] },
+        { ...rows[2], input_modalities: [] },
+      ],
+      profile,
+    );
+    expect(filterModels(mixed, filters({ chips: ['images'] })).map((m) => m.row.name)).toEqual(['Alpha']);
+  });
+
   describe('OpenCode-only models', () => {
     const withRestricted = enrichModels(
       [

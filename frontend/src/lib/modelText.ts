@@ -65,7 +65,12 @@ export function discountTooltip(row: ModelRow): string {
   return parts.join(' · ') || 'Discounted';
 }
 
-/** "anthropic · 1M ctx · tools · reasoning" */
+/** Whether the model takes images as input. */
+export function acceptsImages(row: Pick<ModelRow, 'input_modalities'>): boolean {
+  return row.input_modalities.includes('image');
+}
+
+/** "anthropic · 1M ctx · tools · reasoning · images" */
 export function modelSubline(row: ModelRow): string {
   const parts: string[] = [];
   if (row.creator) {
@@ -79,6 +84,9 @@ export function modelSubline(row: ModelRow): string {
   }
   if (row.reasoning) {
     parts.push('reasoning');
+  }
+  if (acceptsImages(row)) {
+    parts.push('images');
   }
   return parts.join(' · ');
 }
