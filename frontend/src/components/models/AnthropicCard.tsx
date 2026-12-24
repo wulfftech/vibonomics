@@ -52,14 +52,9 @@ export function AnthropicCard({ provider, usage }: { provider: ProviderOut | nul
         </Group>
         {provider !== null && <BalanceBody provider={provider} />}
         {usage !== null && <SubscriptionDetails usage={usage} />}
-        {usage !== null && usage.windows.length === 0 && !usage.extra && !usage.error && (
-          <Text size="xs" c="dimmed">
-            Connected. Plan windows arrive with Claude Code&apos;s first response.
-          </Text>
-        )}
         {usage !== null && (
           <Text size="xs" c="dimmed">
-            {usage.live ? 'from Claude Code' : 'from the Anthropic login token'}
+            {usage.source === 'claude-code' ? 'from Claude Code' : 'from the Anthropic login token'}
             {usage.updatedAt ? ` · ${relativeTime(usage.updatedAt)}` : ''}
             {usage.model ? ` · ${usage.model}` : ''}
           </Text>

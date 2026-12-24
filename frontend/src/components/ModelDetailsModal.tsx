@@ -301,11 +301,6 @@ function OverviewTab({
               )}
             </Group>
           )}
-          {model === null && (
-            <Text size="xs" c="dimmed">
-              Pick a usage profile on the Models page to see blended price and $/task.
-            </Text>
-          )}
           <Text size="xs" c="dimmed">
             Pricing source: {row.pricing_source}
           </Text>
@@ -401,9 +396,6 @@ function ScoresTab({ detail }: { detail: ModelDetail }) {
         <ScoreCard label="Agentic" value={scores.agentic} mark={own && <OwnTestMark size={16} />} />
         <ScoreCard label="Vibonomics tests" value={scores.own_test} />
       </SimpleGrid>
-      {own && (
-        <Text size="sm">Coding and agentic are your own test result; the metrics below don&apos;t feed them.</Text>
-      )}
 
       {detail.metrics.length === 0 ? (
         <EmptyState message="No benchmark results matched this model." />
@@ -501,7 +493,7 @@ function uptime(value: unknown): string {
   if (v === null) {
     return DASH;
   }
-  return `${(v <= 1 ? v * 100 : v).toFixed(1)}%`;
+  return `${v.toFixed(1)}%`;
 }
 
 function ProvidersTab({ detail, onChangeModel }: { detail: ModelDetail; onChangeModel: (id: number) => void }) {
@@ -580,9 +572,6 @@ function ProvidersTab({ detail, onChangeModel }: { detail: ModelDetail; onChange
         <Card withBorder padding="md">
           <Stack gap="sm">
             <Title order={4}>OpenRouter endpoints</Title>
-            <Text size="sm" c="dimmed">
-              Upstream providers OpenRouter routes to, at their own prices.
-            </Text>
             <Table.ScrollContainer minWidth={560}>
               <Table verticalSpacing="xs">
                 <Table.Thead>

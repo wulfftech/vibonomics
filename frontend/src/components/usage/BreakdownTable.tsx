@@ -18,13 +18,11 @@ export interface BreakdownRow {
 /** One row per model, key or provider: what it cost, and how efficiently. The bar compares spend within the table. */
 export function BreakdownTable({
   title,
-  description,
   nameHeader,
   rows,
   total,
 }: {
   title: string;
-  description?: string;
   nameHeader: string;
   rows: BreakdownRow[];
   total: number;
@@ -35,11 +33,6 @@ export function BreakdownTable({
       <Title order={2} size="h5">
         {title}
       </Title>
-      {description && (
-        <Text size="xs" c="dimmed" mb="xs">
-          {description}
-        </Text>
-      )}
       <Table.ScrollContainer minWidth={640} type="native">
         <Table verticalSpacing={6} aria-label={title}>
           <Table.Thead>

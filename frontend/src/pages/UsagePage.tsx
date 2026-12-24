@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Card,
   Grid,
@@ -60,16 +59,13 @@ function latest(values: (string | null)[]): string | null {
   return present.length === 0 ? null : present.reduce((a, b) => (a > b ? a : b));
 }
 
-function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+function Empty({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <Card withBorder padding="lg">
       <Stack gap="xs" align="flex-start">
         <Title order={2} size="h4">
           {title}
         </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          {children}
-        </Text>
         {action && <Group mt="xs">{action}</Group>}
       </Stack>
     </Card>
@@ -102,14 +98,9 @@ export function UsagePage() {
   const accounts = data.accounts;
 
   const header = (
-    <Stack gap={4}>
-      <Title order={1} size="h2">
-        Usage
-      </Title>
-      <Text size="sm" c="dimmed">
-        OpenRouter spend, tokens and cost per token.
-      </Text>
-    </Stack>
+    <Title order={1} size="h2">
+      Usage
+    </Title>
   );
 
   if (accounts.length === 0) {
@@ -125,10 +116,7 @@ export function UsagePage() {
               </Button>
             )
           }
-        >
-          Add an OpenRouter provider with a management key and its spend shows up here.
-          {!canChange && ' Whoever runs this instance can add one.'}
-        </Empty>
+        />
       </Stack>
     );
   }
@@ -150,11 +138,7 @@ export function UsagePage() {
               </Button>
             )
           }
-        >
-          Only a management key sees OpenRouter activity. It reads the whole account; Vibonomics keeps each day from
-          then on.
-          {!canChange && ' Whoever runs this instance can add one.'}
-        </Empty>
+        />
       </Stack>
     );
   }
@@ -231,16 +215,17 @@ export function UsagePage() {
               </Button>
             )
           }
-        >
-          Pulled every few hours; OpenRouter reports only finished days.
-          {canChange ? ' Fetch it now to see what is there.' : ' Check back after the next pull.'}
-        </Empty>
+        />
       </Stack>
     );
   }
 
   const t = data.totals;
   const refreshing = spend.isPlaceholderData;
+  const historyStart = scope
+    .map((a) => a.first_date)
+    .filter(Boolean)
+    .sort()[0];
   const modelRows: BreakdownRow[] = data.models.map((m) => ({ id: m.name, name: m.name, bucket: m }));
   const providerRows: BreakdownRow[] = data.upstreams.map((u) => ({ id: u.name, name: u.name, bucket: u }));
   const keyRows: BreakdownRow[] = data.keys.map((k) => ({
@@ -320,50 +305,17 @@ export function UsagePage() {
 
       <DailyCharts days={data.daily} refreshing={refreshing} />
 
-      <BreakdownTable
-        title="By model"
-        description="Largest spend first."
-        nameHeader="Model"
-        rows={modelRows}
-        total={t.cost}
-      />
+      <BreakdownTable title="By model" nameHeader="Model" rows={modelRows} total={t.cost} />
       {key === null && keyRows.length > 0 && (
-        <BreakdownTable
-          title="By API key"
-          description="Pick a key to filter to its spend."
-          nameHeader="Key"
-          rows={keyRows}
-          total={t.cost}
-        />
+        <BreakdownTable title="By API key" nameHeader="Key" rows={keyRows} total={t.cost} />
       )}
-      <BreakdownTable
-        title="By provider"
-        description="Who served the requests."
-        nameHeader="Provider"
-        rows={providerRows}
-        total={t.cost}
-      />
+      <BreakdownTable title="By provider" nameHeader="Provider" rows={providerRows} total={t.cost} />
 
-      <Alert color="gray" variant="light">
-        <Stack gap={4}>
-          <Text size="xs">
-            OpenRouter reports the last 30 finished UTC days; Vibonomics keeps each one
-            {scope.length > 0 && scope.some((a) => a.first_date)
-              ? `; this history starts ${dateOnly(
-                  scope
-                    .map((a) => a.first_date)
-                    .filter(Boolean)
-                    .sort()[0],
-                )}`
-              : ''}
-            .
-          </Text>
-          <Text size="xs">
-            Tokens = prompt + completion (reasoning included). Cost per 1M tokens covers credit-billed traffic only, not
-            your own provider keys.
-          </Text>
-        </Stack>
-      </Alert>
+      {historyStart && (
+        <Text size="xs" c="dimmed">
+          History from {dateOnly(historyStart)}
+        </Text>
+      )}
     </Stack>
   );
 }

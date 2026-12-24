@@ -122,7 +122,7 @@ function SubscriptionBody({
             <>
               <SubscriptionDetails usage={usage} />
               <Text size="xs" c="dimmed">
-                {usage.live ? 'Live from Claude Code' : 'From the Anthropic login token'}
+                {usage.source === 'claude-code' ? 'From Claude Code' : 'From the Anthropic login token'}
                 {usage.updatedAt ? ` · updated ${relativeTime(usage.updatedAt)}` : ''}
               </Text>
             </>

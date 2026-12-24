@@ -220,6 +220,25 @@ describe('ModelDetailsModal, scores', () => {
     } as unknown as ModelDetail;
   }
 
+  it('shows an endpoint uptime as the percentage OpenRouter reports, also when it is below 1', async () => {
+    loaded = {
+      ...scoresDetail(false),
+      other_offers: [],
+      endpoints: [
+        { provider: 'Down', tag: 'down', uptime_1d: 0.9 },
+        { provider: 'Up', tag: 'up', uptime_1d: 99.5 },
+      ],
+    };
+    render(
+      <MantineProvider>
+        <ModelDetailsModal modelId={1} profile={undefined} onChangeModel={() => undefined} onClose={() => undefined} />
+      </MantineProvider>,
+    );
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Providers' }));
+    expect(screen.getByText('0.9%')).toBeInTheDocument();
+    expect(screen.getByText('99.5%')).toBeInTheDocument();
+  });
+
   async function openScores(preferred: boolean) {
     loaded = scoresDetail(preferred);
     render(
@@ -230,11 +249,10 @@ describe('ModelDetailsModal, scores', () => {
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Scores' }));
   }
 
-  it('marks the coding, agentic and composite cards of a model scored from your own tests, and says what that means', async () => {
+  it('marks the coding, agentic and composite cards of a model scored from your own tests', async () => {
     await openScores(true);
     expect(screen.getAllByRole('img', { name: OWN_TEST_NOTE })).toHaveLength(2);
     expect(screen.getAllByRole('img', { name: OWN_TEST_COMPOSITE_NOTE })).toHaveLength(1);
-    expect(screen.getByText(/the metrics below don.t feed them/)).toBeInTheDocument();
     // intelligence is still computed from the benchmarks, so its card carries no mark
     expect(
       within(screen.getByText('Intelligence').closest('.mantine-Card-root') as HTMLElement).queryByRole('img'),
@@ -245,7 +263,6 @@ describe('ModelDetailsModal, scores', () => {
     await openScores(false);
     expect(screen.getByText('Coding')).toBeInTheDocument();
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.queryByText(/the metrics below don.t feed them/)).toBeNull();
   });
 });
 

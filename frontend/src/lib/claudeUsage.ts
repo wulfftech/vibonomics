@@ -14,11 +14,17 @@ export interface ClaudeUsage {
   spendLimit: SpendLimit | null;
   session: SessionStats | null;
   plan: string | null;
+  /** Claude Code is pushing now: its last snapshot is only minutes old. */
   live: boolean;
+  /** Where the windows come from. */
+  source: 'claude-code' | 'login-token';
   updatedAt: string | null;
   error: string | null;
   model: string | null;
 }
+
+/** Claude Code pushes on every status-line update, so a snapshot older than this is from a session that has ended. */
+const LIVE_MS = 5 * 60_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,30 +68,57 @@ function oauthUsage(providers: ProviderOut[]): {
   };
 }
 
-/** Merge the live status-line snapshot with login-token data from the Anthropic provider. */
-export function claudeUsage(snapshot: SubscriptionSnapshot | null, providers: ProviderOut[]): ClaudeUsage | null {
+/** Whether a window or limit still counts: past its reset the figure is about a period that has ended. */
+function current(entry: { resets_at?: string | null }, now: number): boolean {
+  const resets = parseDate(entry.resets_at ?? null);
+  return resets === null || resets.getTime() > now;
+}
+
+/**
+ * Merge Claude Code's status-line snapshot with login-token data from the Anthropic provider. A live snapshot leads,
+ * and otherwise the newer of the two; what the leading one lacks comes from the other.
+ */
+export function claudeUsage(
+  snapshot: SubscriptionSnapshot | null,
+  providers: ProviderOut[],
+  now: number = Date.now(),
+): ClaudeUsage | null {
   const oauth = oauthUsage(providers);
-  const liveWindows = snapshot?.windows ?? [];
-  const windows = liveWindows.length > 0 ? liveWindows : (oauth?.windows ?? []);
-  const extra = snapshot?.extra_usage ?? oauth?.extra ?? null;
-  const spendLimit = snapshot?.spend_limit ?? oauth?.spendLimit ?? null;
-  const plan = snapshot?.plan ?? oauth?.plan ?? null;
-  const error = oauth?.error ?? null;
-  const updatedAt = snapshot?.received_at ?? oauth?.updatedAt ?? null;
-  if (windows.length === 0 && extra === null && spendLimit === null && error === null && snapshot === null) {
+  if (snapshot === null && oauth === null) {
     return null;
   }
+  const time = (value: string | null | undefined) => parseDate(value ?? null)?.getTime() ?? 0;
+  const live = snapshot !== null && now - time(snapshot.received_at) < LIVE_MS;
+  const pushed = snapshot && {
+    source: 'claude-code' as const,
+    windows: (snapshot.windows ?? []).filter((entry) => current(entry, now)),
+    extra: snapshot.extra_usage ?? null,
+    spendLimit: snapshot.spend_limit && current(snapshot.spend_limit, now) ? snapshot.spend_limit : null,
+    plan: snapshot.plan ?? null,
+    updatedAt: snapshot.received_at ?? null,
+  };
+  const fetched = oauth && {
+    ...oauth,
+    source: 'login-token' as const,
+    windows: oauth.windows.filter((entry) => current(entry, now)),
+    spendLimit: oauth.spendLimit && current(oauth.spendLimit, now) ? oauth.spendLimit : null,
+  };
+  const pushedLeads = live || time(pushed?.updatedAt) >= time(fetched?.updatedAt);
+  const sources = (pushedLeads ? [pushed, fetched] : [fetched, pushed]).filter((entry) => entry !== null);
+  const lead = sources.find((entry) => entry.windows.length > 0) ?? sources[0];
+  const other = sources.find((entry) => entry !== lead);
   return {
-    windows,
-    extra,
-    spendLimit,
-    session: snapshot?.session ?? null,
-    plan,
-    // A snapshot means Claude Code is pushing, even before a session has produced plan windows.
-    live: snapshot !== null,
-    updatedAt,
-    error,
-    model: snapshot?.model ?? null,
+    windows: lead.windows,
+    extra: lead.extra ?? other?.extra ?? null,
+    spendLimit: lead.spendLimit ?? other?.spendLimit ?? null,
+    // The session's cost and context are the open session's, so they go when it does.
+    session: live ? (snapshot.session ?? null) : null,
+    plan: lead.plan ?? other?.plan ?? null,
+    live,
+    source: lead.source,
+    updatedAt: lead.updatedAt,
+    error: oauth?.error ?? null,
+    model: live ? (snapshot.model ?? null) : null,
   };
 }
 

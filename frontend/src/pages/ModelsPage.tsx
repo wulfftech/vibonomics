@@ -37,6 +37,7 @@ import {
   type ModelFilters,
   type SortKey,
 } from '../lib/modelTable';
+import { tickedProviders } from '../lib/providerFilter';
 import { usePersistentState } from '../lib/usePersistentState';
 
 const REFRESH_ITEMS: { label: string; kinds: RefreshKind[] }[] = [
@@ -145,24 +146,6 @@ export function ModelsPage() {
   const opencodeKey = hasOpenCodeKey(providers.data);
   const { chips, nonBatchOnly, providers: providerFilter, minContext, groupBy, sort } = filters;
   const { hideRestricted } = applicableFilters(filters, opencodeKey);
-  // Filtered, with the Go copy of a model folded into its Console row while both providers are in view, and
-  // ranked among the rows left: the count below and the value index must not include rows the table hides.
-  const shown = useMemo(
-    () =>
-      visibleModels(enriched, {
-        ...DEFAULT_FILTERS,
-        search,
-        chips,
-        nonBatchOnly,
-        hideRestricted,
-        providers: providerFilter,
-        minContext,
-      }),
-    [enriched, search, chips, nonBatchOnly, hideRestricted, providerFilter, minContext],
-  );
-  const sorted = useMemo(() => sortModels(shown, sort), [shown, sort]);
-  const displayRows = useMemo(() => buildDisplayRows(sorted, groupBy, collapsed), [sorted, groupBy, collapsed]);
-
   const providerOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const provider of providers.data ?? []) {
@@ -175,6 +158,43 @@ export function ModelsPage() {
     }
     return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [providers.data, data]);
+
+  // As the box ticks them: a saved id whose provider is gone filters nothing.
+  const providerIds = useMemo(
+    () =>
+      tickedProviders(
+        providerFilter,
+        providerOptions.map((o) => o.value),
+      ),
+    [providerFilter, providerOptions],
+  );
+  // Filtered, with the Go copy of a model folded into its Console row while both providers are in view, and
+  // ranked among the rows left: the count below and the value index must not include rows the table hides.
+  const shown = useMemo(
+    () =>
+      visibleModels(enriched, {
+        ...DEFAULT_FILTERS,
+        search,
+        chips,
+        nonBatchOnly,
+        hideRestricted,
+        providers: providerIds,
+        minContext,
+      }),
+    [enriched, search, chips, nonBatchOnly, hideRestricted, providerIds, minContext],
+  );
+  const viewKey = JSON.stringify([
+    search,
+    chips,
+    nonBatchOnly,
+    hideRestricted,
+    providerIds,
+    minContext,
+    groupBy,
+    profile?.id,
+  ]);
+  const sorted = useMemo(() => sortModels(shown, sort), [shown, sort]);
+  const displayRows = useMemo(() => buildDisplayRows(sorted, groupBy, collapsed), [sorted, groupBy, collapsed]);
 
   const testableVisible = useMemo(() => shown.filter((m) => m.row.testable).map((m) => m.row.id), [shown]);
   const selectedVisible = testableVisible.filter((id) => selected.has(id)).length;
@@ -291,9 +311,7 @@ export function ModelsPage() {
                 onClear={() => setSelected(new Set())}
               />
             ) : (
-              <Text size="xs" c="dimmed">
-                Select models with the checkboxes to test them.
-              </Text>
+              <span />
             )}
             <ColumnMenu visible={columns} onChange={setColumns} />
           </Group>
@@ -303,6 +321,7 @@ export function ModelsPage() {
             visible={columns}
             profile={profile}
             sort={sort}
+            viewKey={viewKey}
             onSort={onSort}
             selected={selected}
             headerChecked={testableVisible.length > 0 && selectedVisible === testableVisible.length}

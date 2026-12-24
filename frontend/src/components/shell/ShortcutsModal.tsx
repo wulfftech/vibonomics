@@ -71,9 +71,6 @@ export function ShortcutsModal({ opened, onClose }: { opened: boolean; onClose: 
   return (
     <Modal opened={opened} onClose={onClose} title="Keyboard shortcuts" size="md">
       <Stack gap="lg">
-        <Text size="sm" c="dimmed">
-          Disabled while typing in a field.
-        </Text>
         <ShortcutTable title="Anywhere" rows={ANYWHERE} />
         <ShortcutTable title="On the Models page" rows={MODELS_SHORTCUTS} />
       </Stack>

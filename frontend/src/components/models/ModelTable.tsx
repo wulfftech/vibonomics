@@ -420,6 +420,7 @@ export function ModelTable({
   visible,
   profile,
   sort,
+  viewKey,
   onSort,
   selected,
   headerChecked,
@@ -438,6 +439,8 @@ export function ModelTable({
   visible: readonly ColumnId[];
   profile: UsageProfile;
   sort: SortState;
+  /** Changes with the filters and the grouping; the table goes back to the top when it, or the sort, does. */
+  viewKey?: string;
   onSort: (key: SortKey) => void;
   selected: ReadonlySet<number>;
   headerChecked: boolean;
@@ -489,11 +492,10 @@ export function ModelTable({
     scrollPaddingStart: HEADER_HEIGHT,
   });
 
-  // Jump back to the top when the rows change shape (new filter or sort), not on live refreshes.
-  const firstKey = rows[0]?.key;
+  // Back to the top for another filter or sort. A live refresh can change the first row, and must not move the table.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [firstKey, scrollRef]);
+  }, [viewKey, sort.key, sort.dir, scrollRef]);
 
   // The row that holds the table's one tab stop, by key so it follows the row through a re-sort.
   const [activeKey, setActiveKey] = useState<string | null>(null);

@@ -12,6 +12,7 @@ function drawn(currency: string): string {
     session: null,
     plan: null,
     live: true,
+    source: 'claude-code',
     updatedAt: null,
     error: null,
     model: null,

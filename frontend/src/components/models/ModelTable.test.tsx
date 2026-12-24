@@ -145,6 +145,49 @@ describe('ModelTable own-test marker', () => {
   });
 });
 
+describe('ModelTable scroll', () => {
+  const models = enrichModels([row(1, 'Own', true), row(2, 'Blend', false)], profile);
+  const rows: DisplayRow[] = models.map((model) => ({ kind: 'model', key: `r${model.row.id}`, model }));
+
+  function table(shown: DisplayRow[], viewKey: string, dir: 'asc' | 'desc' = 'desc') {
+    return (
+      <MantineProvider>
+        <ModelTable
+          rows={shown}
+          measureModels={models}
+          visible={['model', 'value']}
+          profile={profile}
+          sort={{ key: 'value', dir }}
+          viewKey={viewKey}
+          onSort={() => undefined}
+          selected={new Set()}
+          headerChecked={false}
+          headerIndeterminate={false}
+          headerDisabled={false}
+          onToggleAll={() => undefined}
+          onToggleGroup={() => undefined}
+          handlers={{ onToggle: () => undefined, onOpen: () => undefined, onConfig: () => undefined }}
+          emptyMessage="No models"
+        />
+      </MantineProvider>
+    );
+  }
+
+  it('goes back to the top for another filter or sort, and stays put when a refresh changes the first row', () => {
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo as typeof Element.prototype.scrollTo;
+    HTMLCanvasElement.prototype.getContext = () => null;
+    const { rerender } = render(table(rows, 'a'));
+    scrollTo.mockClear();
+    rerender(table([...rows].reverse(), 'a'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    rerender(table([...rows].reverse(), 'b'));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    rerender(table([...rows].reverse(), 'b', 'asc'));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('ModelTable keyboard', () => {
   beforeAll(() => {
     Element.prototype.scrollTo = () => undefined;

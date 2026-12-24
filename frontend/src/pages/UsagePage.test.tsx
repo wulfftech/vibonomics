@@ -313,7 +313,7 @@ describe('UsagePage', () => {
       }),
     );
     renderPage();
-    expect(await screen.findByText(/Whoever runs this instance can add one/)).toBeInTheDocument();
+    expect(await screen.findByText('Spend history needs a management key')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Add a management key' })).toBeNull();
   });
 
@@ -349,11 +349,11 @@ describe('UsagePage', () => {
     });
   });
 
-  it('only tells a visitor to check back', async () => {
+  it('offers a visitor no fetch', async () => {
     canChange = false;
     serve(spend({ daily: [], models: [], keys: [], other_keys: null, since: null, until: null, totals: bucket() }));
     renderPage();
-    expect(await screen.findByText(/Check back after the next pull/)).toBeInTheDocument();
+    expect(await screen.findByText('No activity stored yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fetch spend history' })).toBeNull();
   });
 });

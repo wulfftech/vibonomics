@@ -273,9 +273,6 @@ export function RunTestsModal({
               </Text>
             )}
             <Text size="sm">
-              {estimate !== null && targets.length > 0 && selectedTasks.length > 0
-                ? 'Estimate from $/task; real cost varies with answer length. '
-                : ''}
               {estimate !== null && estimate.unpriced > 0
                 ? `${estimate.unpriced} ${estimate.unpriced === 1 ? 'model has' : 'models have'} no price and ${estimate.unpriced === 1 ? 'is' : 'are'} not counted. `
                 : ''}

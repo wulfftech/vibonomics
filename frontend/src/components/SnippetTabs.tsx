@@ -206,9 +206,6 @@ function SnippetPanel({ snippet }: { snippet: SnippetOut }) {
           <CopyIconButton value={snippet.content} label={`Copy ${snippet.filename ?? snippet.title}`} />
         </Box>
       </Box>
-      <Text size="xs" c="dimmed">
-        Snippets never contain your key; set the environment variable they name.
-      </Text>
     </Stack>
   );
 }

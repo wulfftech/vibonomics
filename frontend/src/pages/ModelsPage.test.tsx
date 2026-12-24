@@ -2,6 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelRow, UsageProfile } from '../api/types';
+import { DEFAULT_FILTERS, MODEL_FILTERS_KEY } from '../lib/modelTable';
 import { ModelsPage } from './ModelsPage';
 
 const profile: UsageProfile = {
@@ -104,6 +105,16 @@ describe('ModelsPage', () => {
       </MantineProvider>,
     );
     // Alpha, plus Kimi K3 on Console (with Go folded into it) and on OpenRouter: 3 of 5 rows.
+    expect(screen.getByText(/Showing 3 of 5 models/)).toBeTruthy();
+  });
+
+  it('ignores a saved provider filter that names only providers that are gone, as the filter box does', () => {
+    window.localStorage.setItem(MODEL_FILTERS_KEY, JSON.stringify({ ...DEFAULT_FILTERS, providers: ['99'] }));
+    render(
+      <MantineProvider>
+        <ModelsPage />
+      </MantineProvider>,
+    );
     expect(screen.getByText(/Showing 3 of 5 models/)).toBeTruthy();
   });
 
