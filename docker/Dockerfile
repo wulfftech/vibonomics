@@ -14,12 +14,13 @@ RUN npm run build && npm test
 FROM python:3.13-slim-bookworm AS python-deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
+# The versions CI tested, by hash. backend/requirements.txt says how to raise them.
+COPY backend/requirements.txt backend/requirements.txt
+RUN python -m venv /opt/venv \
+ && /opt/venv/bin/pip install --require-hashes -r backend/requirements.txt
 COPY backend/pyproject.toml backend/pyproject.toml
 COPY backend/vibonomics backend/vibonomics
-RUN python -m venv /opt/venv \
- && . /opt/venv/bin/activate \
- && pip install --upgrade pip \
- && pip install /src/backend
+RUN /opt/venv/bin/pip install --no-deps /src/backend
 
 # ---- runtime --------------------------------------------------------------------------------
 FROM python:3.13-slim-bookworm
