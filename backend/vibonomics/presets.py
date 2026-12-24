@@ -68,6 +68,7 @@ from .settings_store import (
     load_settings,
     save_settings,
 )
+from .settings_store import write_lock as settings_write_lock
 
 log = logging.getLogger(__name__)
 
@@ -2444,7 +2445,7 @@ async def inspect(slug: str) -> Inspection:
 
 def _record_adoption(slug: str, fingerprint: str, remote: Remote) -> PresetSettings:
     """In one transaction: note the adoption in the state, and add the preset to the list, switched off."""
-    with _changing_state() as s:
+    with settings_write_lock, _changing_state() as s:
         settings = load_settings(s)
         state = _load_state(s)
         # Looked at again here, under the transaction: the checks before it were made on a read a moment ago.

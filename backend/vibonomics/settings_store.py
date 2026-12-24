@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 import re
+import threading
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
@@ -659,6 +660,10 @@ def _validate_stored(raw: Any) -> AppSettings:
             if not _drop(data, error["loc"]):
                 break
     return AppSettings()
+
+
+# Held by a writer from reading the settings until its change to them is committed, so none is made from a stale copy.
+write_lock = threading.Lock()
 
 
 def load_settings(session: Session) -> AppSettings:

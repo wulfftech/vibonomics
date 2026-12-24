@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+import hashlib
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -21,6 +24,7 @@ from ..settings_store import (
     PresetsSettings,
     load_settings,
     save_settings,
+    write_lock,
 )
 from .auth import is_authenticated
 
@@ -70,10 +74,16 @@ class SettingsOut(BaseModel):
     sandbox: SandboxInfo
     auth_enabled: bool
     secret_key_from_env: bool
+    revision: str | None = Field(
+        None, description="Names these settings; send it back with a change. Null for a visitor, who cannot make one"
+    )
 
 
 class SettingsIn(BaseModel):
     settings: AppSettings
+    revision: str | None = Field(
+        None, description="The `revision` the change was made from. A change made from an old one is refused with 409"
+    )
     benchmark_keys: dict[str, str | None] = Field(
         default_factory=dict, description="source id → new key; empty string clears, omitted keeps"
     )
@@ -86,6 +96,24 @@ def effective_sandbox_mode(settings: AppSettings) -> str:
     if mode == "sidecar" and not get_config().sandbox_url:
         return "disabled"
     return mode
+
+
+STALE_SETTINGS = "The settings changed after this page loaded them. Reload, then make the change again."
+
+
+def _public(settings: AppSettings) -> AppSettings:
+    """A copy with every stored secret taken out."""
+    public = settings.model_copy(deep=True)
+    for s in public.benchmarks.sources.values():
+        s.api_key_enc = None
+    public.subscriptions.claude_ingest_token_enc = None
+    return public
+
+
+def _revision(settings: AppSettings) -> str:
+    """Names the settings a PUT replaces. ``subscriptions`` is left out, since a PUT never takes it from the body."""
+    data = _public(settings).model_dump(mode="json", exclude={"subscriptions"})
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _out(session: Session, settings: AppSettings) -> SettingsOut:
@@ -131,12 +159,9 @@ def _out(session: Session, settings: AppSettings) -> SettingsOut:
                 fetched_at=fetched.isoformat() if fetched else None,
             )
         )
-    public = settings.model_copy(deep=True)
-    for s in public.benchmarks.sources.values():
-        s.api_key_enc = None
-    public.subscriptions.claude_ingest_token_enc = None
     return SettingsOut(
-        settings=public,
+        settings=_public(settings),
+        revision=_revision(settings),
         sources=sources,
         sandbox=SandboxInfo(
             effective_mode=effective_sandbox_mode(settings), sidecar_url_set=bool(get_config().sandbox_url)
@@ -168,12 +193,31 @@ def get_settings(request: Request, session: Session = Depends(get_session)) -> S
         for source in out.sources:
             source.key_hint = None
         out.settings.presets = _visitor_presets(out.settings.presets)
+        out.revision = None  # it would tell a visitor when the withheld settings change
     return out
 
 
 @router.put("", response_model=SettingsOut)
 def put_settings(body: SettingsIn, session: Session = Depends(get_session)) -> SettingsOut:
+    with write_lock:
+        new = _save(body, session)
+        # A preset taken out of the list is no longer handed over; the app made the others, and keeps them. Under the
+        # lock, so a preset adopted a moment later is not released by this older list.
+        presets.release_adopted(item.slug for item in new.presets.items)
+    # Before the event, so a listener's refetch no longer finds the rows of a source that was just turned off.
+    purge_unused_benchmark_rows(new)
+    events.publish("settings.changed", {})
+    from ..scheduler import reschedule
+
+    reschedule(new)
+    return _out(session, new)
+
+
+def _save(body: SettingsIn, session: Session) -> AppSettings:
+    """Check the change against what is stored, save it and commit. The caller holds ``write_lock``."""
     current = load_settings(session)
+    if body.revision is not None and body.revision != _revision(current):
+        raise HTTPException(409, STALE_SETTINGS)
     new = body.settings.model_copy(deep=True)
     # Keys never round-trip through the client; carry stored ones over unless replaced.
     for sid in SOURCES:
@@ -197,12 +241,4 @@ def put_settings(body: SettingsIn, session: Session = Depends(get_session)) -> S
     # Committed here, not when the session closes: a listener that refetches on the event must read the new
     # settings, and the schedule must not change for a save that failed.
     session.commit()
-    # Before the event, so a listener's refetch no longer finds the rows of a source that was just turned off.
-    purge_unused_benchmark_rows(new)
-    events.publish("settings.changed", {})
-    from ..scheduler import reschedule
-
-    # A preset taken out of the list is no longer handed over; the app made the others, and keeps them.
-    presets.release_adopted(item.slug for item in new.presets.items)
-    reschedule(new)
-    return _out(session, new)
+    return new

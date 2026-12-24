@@ -4813,6 +4813,22 @@ def test_inspect_gives_the_live_system_prompt_in_full_and_nothing_when_there_is_
         assert len(_inspect(client).json()["system_prompt"]) == 20_000
 
 
+def test_settings_loaded_before_a_preset_was_adopted_cannot_be_saved_over_it(client):
+    old = client.get("/api/settings").json()
+    _adopt_hand_made(client)
+    stale = client.put("/api/settings", json={"settings": old["settings"], "revision": old["revision"]})
+    assert stale.status_code == 409 and "Reload" in stale.json()["detail"]
+    assert HAND in [i["slug"] for i in client.get("/api/settings").json()["settings"]["presets"]["items"]]
+    assert HAND in _state()["owned"]
+
+    fresh = client.get("/api/settings").json()
+    assert fresh["revision"] != old["revision"]
+    fresh["settings"]["general"]["instance_name"] = "Renamed"
+    saved = client.put("/api/settings", json={"settings": fresh["settings"], "revision": fresh["revision"]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] == client.get("/api/settings").json()["revision"] != fresh["revision"]
+
+
 def test_a_cut_system_prompt_is_marked_and_is_not_written_back(client):
     long = "A line of it.\r\n" * 2_000 + "the end that would be lost"
     _adopt_hand_made(client, system_prompt=long)
