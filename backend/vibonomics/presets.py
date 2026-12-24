@@ -1540,6 +1540,38 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             "other filters.",
         )
 
+    # A preset has one provider list for all its models. A model with no provider data would leave the whole preset
+    # without one, and OpenRouter free to use a provider these filters keep out.
+    limited = bool(allow or blocked_providers) or (
+        cfg.max_task_cost is not None
+        and any(
+            (cost := _endpoint_cost(ep, inputs.task)) is not None and cost > cfg.max_task_cost
+            for c in candidates
+            for ep in _priced(c.endpoints)
+        )
+    )
+    bare = [c for c in candidates if not _priced(c.endpoints)] if limited else []
+    if bare:
+        listed = (inputs.state.get("pins") or {}).get(cfg.slug) or []
+        if lost := [c.model_id for c in bare if c.model_id in listed and c.model_id in before]:
+            return _blocked(
+                plan,
+                f"Provider data for {_named(lost)} is missing right now, so the preset is kept as it is. Refresh the "
+                "models, then preview again.",
+            )
+        candidates = [c for c in candidates if c not in bare]
+        plan.considered = len(candidates)
+        if not candidates:
+            return _blocked(
+                plan,
+                "No model that qualifies has provider data, so this preset's provider limits cannot be applied. Turn "
+                "on 'Check OpenRouter endpoint discounts' under Settings and refresh the models.",
+            )
+        plan.warnings.append(
+            "Left out because they have no provider data, so this preset's provider limits could not be applied to "
+            f"them: {_named([c.model_id for c in bare])}."
+        )
+
     plan.picks, plan.kept_current = select_models(candidates, before, cfg.max_models, cfg.switch_margin_pct)
     why_no_fallback = None
     if cfg.paid_fallback:

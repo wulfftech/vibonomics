@@ -493,16 +493,15 @@ def test_a_templates_provider_allow_list_is_honoured_and_the_plan_says_so(client
     assert any("template" in w and "deepinfra" in w and "only" in w for w in plan["warnings"])
 
 
-def test_a_templates_allow_list_that_leaves_nothing_means_no_pin_and_a_warning(client):
+def test_a_templates_allow_list_that_leaves_nothing_blocks_the_plan(client):
     _settings(template_slug="my-tools")
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, None)
         _remote(router, "my-tools", {"model": "other/model", "provider": {"only": ["nobody"]}}, version=3)
         plan = _plan(client)
-    assert plan["action"] == "create" and plan["providers"] == []
-    assert "only" not in plan["config"].get("provider", {}) and "order" not in plan["config"].get("provider", {})
+    # writing the models with no provider list would let OpenRouter use the providers the list leaves out
+    assert plan["action"] == "blocked" and plan["request"] is None
     assert any("template" in w and "nobody" in w for w in plan["warnings"])
-    assert any("no provider" in w.lower() for w in plan["warnings"])
 
 
 def test_the_allow_list_is_the_templates_and_not_the_lists_this_preset_wrote_itself(client):
@@ -4818,6 +4817,7 @@ CHEAP_AND_DEAR = [("cheap/fp8", 0.1, 0.4), ("dear/fp8", 5.0, 20.0)]  # $0.068 an
 
 def test_a_model_is_costed_by_the_cheapest_endpoint_the_preset_can_pin_not_by_its_listed_price(client):
     _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _give_endpoints("acme/steady", [("steady/fp8", 0.105, 0.42)])
     _items(_item(), blocked_providers=["cheap"])
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, None)
@@ -4924,3 +4924,49 @@ def test_a_free_model_whose_provider_charges_by_the_time_of_writing_is_not_writt
         plan = _plan(client)
     assert plan["valid"] is False
     assert [c["check"] for c in _errors(plan)] == ["price"]
+
+
+# ---- one model with no usable endpoint does not unpin the others ---------------------------------------------
+
+
+def test_a_model_with_no_provider_data_is_left_out_when_providers_are_blocked(client):
+    _items(_item(max_models=2), blocked_providers=["novita"])  # acme/steady and acme/pricey have no provider data
+    plan = _plan_missing(client)
+    assert plan["config"]["model"] == "acme/best" and "models" not in plan["config"]
+    assert plan["config"]["provider"]["only"] == ["deepinfra/fp8", "wafer/bf16", "slow/fp8"]
+    assert any("acme/steady" in w and "no provider data" in w for w in plan["warnings"])
+
+
+def test_a_model_with_no_provider_data_is_left_out_when_the_cost_limit_keeps_a_provider_out(client):
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(max_task_cost=0.10, max_models=2))
+    plan = _plan_missing(client)
+    assert plan["config"]["provider"]["only"] == ["cheap/fp8"] and "models" not in plan["config"]
+
+
+def test_a_cost_limit_that_keeps_no_provider_out_leaves_models_with_no_data_in(client):
+    _items(_item(max_task_cost=5, max_models=2))
+    plan = _plan_missing(client)
+    assert plan["config"]["models"] == ["acme/best", "acme/steady"] and "provider" not in plan["config"]
+
+
+def test_no_provider_data_at_all_with_blocked_providers_blocks_the_plan(client):
+    _set_extra("acme/best", {})
+    _items(_item(), blocked_providers=["novita"])
+    plan = _plan_missing(client)
+    assert plan["action"] == "blocked" and plan["request"] is None
+    assert "Check OpenRouter endpoint discounts" in plan["reason"]
+
+
+def test_a_listed_model_whose_provider_data_went_missing_holds_the_preset_under_a_blocklist(client):
+    _items(_item(), blocked_providers=["novita"])
+    _own_as(KEY)
+    with session_scope() as session:
+        session.merge(Setting(key=STATE_KEY, value={**_state(), "pins": {SLUG: ["acme/best"]}}))
+    _set_extra("acme/best", {})
+    live = {"model": "acme/best", "provider": {"only": ["deepinfra/fp8"], "order": ["deepinfra/fp8"]}}
+    _give_endpoints("acme/steady", [("steady/fp8", 0.105, 0.42)])
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, live, version=3)
+        plan = _plan(client)
+    assert plan["action"] == "blocked" and "acme/best" in plan["reason"]
