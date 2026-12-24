@@ -5144,7 +5144,7 @@ def test_the_cost_limit_sees_the_filters_the_live_template_adds(client):
         plan = _plan(client)
     assert plan["config"]["model"] == "acme/steady"
     assert "dear/fp8" not in json.dumps(plan["config"])
-    assert any("acme/best" in w and "can be pinned" in w for w in plan["warnings"])
+    assert any("acme/best" in w and "within the limits" in w for w in plan["warnings"])
 
 
 def test_a_shared_provider_above_the_limit_for_another_listed_model_is_not_listed(client):

@@ -85,10 +85,7 @@ LISTED_PRESETS = 50
 # Provider filters OpenRouter applies itself, which the endpoint ranking here cannot see.
 UNSEEN_FILTERS = ("zdr", "data_collection", "max_price", "require_parameters")
 
-NO_WORKSPACE = (
-    "OpenRouter has not said which workspace the API key belongs to, so a new preset could be made in another one. "
-    "Refresh the balances, then preview again."
-)
+NO_WORKSPACE = "The API key's workspace is not known. Refresh the balances, then preview again."
 _lock = asyncio.Lock()
 # One writer of the state record at a time. Each change reads the whole record and writes it back, from the event loop
 # and from worker threads, so without this one of two made together is lost.
@@ -705,8 +702,8 @@ def _norm_prompt(value: str | None) -> str | None:
 
 
 CUT_PROMPT = (
-    f"The system prompt set here is the live one cut at {GUARDRAIL_PROMPT_MAX:,} characters, so writing it would lose "
-    "the rest. Shorten the prompt on OpenRouter first, or set a different one."
+    f"This prompt is the live one cut at {GUARDRAIL_PROMPT_MAX:,} characters. Shorten it on OpenRouter, or set "
+    "a different one."
 )
 
 
@@ -1160,17 +1157,14 @@ def _stale_read(state: dict[str, Any], slug: str, remote: Remote | None) -> str 
             return None
         if age >= STALE_WINDOW:
             return None
-        return (
-            f"OpenRouter does not list {slug}, which was written a few minutes ago, so nothing is written. Try again "
-            "in a few minutes."
-        )
+        return f"OpenRouter does not list {slug} yet. Try again in a few minutes."
     known = [applied.get("version"), (state.get("seen") or {}).get(slug), *(v.get("version") for v in remote.versions)]
     newest = max((v for v in known if isinstance(v, int)), default=None)
     if not isinstance(remote.version, int) or newest is None or remote.version >= newest:
         return None
     return (
-        f"OpenRouter returned version {remote.version} of {slug}, but version {newest} exists, so nothing is written. "
-        "Try again in a few minutes; if you rolled it back, save it once on OpenRouter."
+        f"OpenRouter returned version {remote.version} of {slug}, but version {newest} exists. Try again in a few "
+        "minutes; if you rolled it back, save it on OpenRouter."
     )
 
 
@@ -1475,8 +1469,8 @@ def _order_costs(
         own = pinned[0]
         if cost is not None and cost > own["task_cost"] * 1.01:
             out.append(
-                f"{first} is tried first for {model_id} and costs ${cost:.3f} a task there, against "
-                f"${own['task_cost']:.3f} on {own['tag']}: every listed model shares one provider order."
+                f"{first} is tried first for {model_id}: ${cost:.3f} a task, against ${own['task_cost']:.3f} on "
+                f"{own['tag']}."
             )
     return out
 
@@ -1665,15 +1659,11 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
     )
     plan.considered = len(candidates)
     if unpinnable:
-        plan.warnings.append(
-            f"Left out of the ranking because no provider of theirs can be pinned under this preset's filters and "
-            f"limits: {_named(unpinnable)}."
-        )
+        plan.warnings.append(f"Left out, no provider within the limits: {_named(unpinnable)}.")
     if not candidates:
         return _blocked(
             plan,
-            "No OpenRouter model has a provider this preset could pin. Loosen the cost limit, the provider list or the "
-            "other filters.",
+            "No model has a provider within the limits. Loosen the cost limit, the provider list or the filters.",
         )
 
     # A preset has one provider list for all its models. A model with no provider data would leave the whole preset
@@ -1692,21 +1682,17 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         if lost := [c.model_id for c in bare if c.model_id in listed and c.model_id in before]:
             return _blocked(
                 plan,
-                f"Provider data for {_named(lost)} is missing right now, so the preset is kept as it is. Refresh the "
-                "models, then preview again.",
+                f"No provider data for {_named(lost)}. Refresh the models, then preview again.",
             )
         candidates = [c for c in candidates if c not in bare]
         plan.considered = len(candidates)
         if not candidates:
             return _blocked(
                 plan,
-                "No model that qualifies has provider data, so this preset's provider limits cannot be applied. Turn "
-                "on 'Check OpenRouter endpoint discounts' under Settings and refresh the models.",
+                "No model has provider data. Turn on 'Check OpenRouter endpoint discounts' under Settings, then "
+                "refresh the models.",
             )
-        plan.warnings.append(
-            "Left out because they have no provider data, so this preset's provider limits could not be applied to "
-            f"them: {_named([c.model_id for c in bare])}."
-        )
+        plan.warnings.append(f"Left out, no provider data: {_named([c.model_id for c in bare])}.")
 
     plan.picks, plan.kept_current = select_models(candidates, before, cfg.max_models, cfg.switch_margin_pct)
     why_no_fallback = None
@@ -1771,8 +1757,8 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             if eps and not kept:
                 return _blocked(
                     plan,
-                    f"Every provider {model_id} could be pinned to serves another listed model above the cost limit. "
-                    "Raise the limit, or list fewer models.",
+                    f"Every provider for {model_id} charges another listed model over the cost limit. Raise the "
+                    "limit or list fewer models.",
                 )
             per_pick[i] = (model_id, kept)
     bare = [c.name for c, (_id, eps) in zip(plan.picks, per_pick, strict=True) if not eps]
@@ -2102,10 +2088,7 @@ async def _settle(
     if read_back:
         message += " OpenRouter's answer did not arrive, so this was read back from the preset."
     if isinstance(version, int) and (due := _next_version(plan)) is not None and version != due:
-        message += (
-            f" OpenRouter numbered it version {version}, not {due}: the preset may have been edited since it was read. "
-            "Check its versions on OpenRouter for lost changes."
-        )
+        message += f" OpenRouter numbered it version {version}, not {due}: check its versions for lost changes."
     if unsaved:
         message += f" OpenRouter did not keep: {', '.join(unsaved)}."
     if unverified:
@@ -2133,8 +2116,8 @@ async def _refuse_overwrite(plan: Plan, version: Any, trigger: str) -> None:
     if plan.action != "create" or not isinstance(version, int) or version <= 1:
         return
     message = (
-        f"OpenRouter answered the create of {plan.slug} with version {version}, so a preset of that name already "
-        "existed and has a new version now. Nothing was recorded; check its versions in the OpenRouter web UI."
+        f"{plan.slug} already existed: OpenRouter answered the create with version {version}. Check its versions on "
+        "OpenRouter."
     )
     await asyncio.to_thread(_record_run, plan.slug, "failed", message, trigger)
     raise PresetWriteError(message)

@@ -258,10 +258,7 @@ def create_provider(body: ProviderIn, session: Session = Depends(get_session)) -
     return _provider_out(p, session)
 
 
-ENV_KEY_MOVE = (
-    "This provider's key comes from the environment and would be sent to that host. Set a password on this instance "
-    "(VIBONOMICS_PASSWORD) to make this change."
-)
+ENV_KEY_MOVE = "This provider's key comes from the environment. Set VIBONOMICS_PASSWORD to point it at another host."
 
 
 def _forget_keys_on_a_move(p: ProviderConfig, base_url: str) -> None:

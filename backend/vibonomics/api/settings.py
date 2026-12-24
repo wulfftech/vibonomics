@@ -98,7 +98,7 @@ def effective_sandbox_mode(settings: AppSettings) -> str:
     return mode
 
 
-STALE_SETTINGS = "The settings changed after this page loaded them. Reload, then make the change again."
+STALE_SETTINGS = "Settings changed since this page loaded. Reload and try again."
 
 
 def _public(settings: AppSettings) -> AppSettings:

@@ -330,7 +330,7 @@ def _check_endpoint(
 
     pricing = ep.get("pricing") if isinstance(ep.get("pricing"), dict) else {}
     if pick is not None and pick.is_free and any(_per_million(pricing.get(k)) for k in ("prompt", "completion")):
-        out.append(Check("error", "price", model, tag, f"{tag} on {model} now charges, and {model} is listed as free."))
+        out.append(Check("error", "price", model, tag, f"{tag} on {model} now charges; {model} is listed as free."))
     elif len(matched) == 1 and str(ep.get("tag") or "").lower() == tag.lower():
         planned_in, planned_out = _planned_price(tag, pick, row)
         moved = []
