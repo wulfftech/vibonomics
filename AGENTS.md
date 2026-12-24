@@ -57,7 +57,9 @@ docker compose logs -f vibonomics
   is migrated in `settings_store._migrate_presets` (the old preset becomes `items[0]`, an untouched default
   becomes `[]`) and a bad value in one item drops that value, not the item or its neighbours. `make_plan`,
   `apply` and `sync` take a slug; one global lock covers every write. `preset_state` is per slug:
-  `owned`, `owners`, `pins`, `applied`, `last` and `reviewed` are each `{slug: ...}` (the old single `applied` /
+  `owned`, `owners`, `pins`, `applied`, `last`, `reviewed`, `seen` and `system_backups` are each `{slug: ...}`,
+  and `workspaces` is `{key fingerprint: workspace id}`; every change to it goes through `_changing_state`, one
+  lock held until the commit (the old single `applied` /
   `last` dict is read as the record of the slug it names, in `_normalise_state`). A write goes only to a slug
   that starts with `vibonomics-` and that it created itself (`owned`), or to one the owner adopted (below),
   never to any other preset, and never deletes (the API cannot). Ownership is tied to the key and host that
@@ -111,9 +113,14 @@ docker compose logs -f vibonomics
   under `Inputs.write_key`: the management key of the provider row whose API key is used (never another row's,
   `_write_access`); reads, the catalogue and the live check keep the API key. A create or update plan without one
   gets a `key` error in its live check (Apply stays off, a scheduled run is recorded as blocked). The write URL
-  carries `?workspace_id=` from `write_workspace`: the preset's own id for an update, else the API key's, read
-  from the `workspace_id` the OpenRouter balance job keeps in `details.key`; an answer naming another workspace
-  is a failure and claims nothing. `scripts/preset_probe.py` writes under `OPENROUTER_MANAGEMENT_KEY` likewise, and
+  carries `?workspace_id=` from `write_workspace`: the preset's own id for an update, else the API key's, which
+  the OpenRouter balance job remembers per key (`remember_workspace`); a create with none known is blocked. An
+  answer naming another workspace, or a create answered with a version above 1, is a failure and claims nothing.
+  A new preset is recorded as ours from the create's answer, before anything else is read. A model is costed,
+  and `max_task_cost` applied, at the endpoints that can be pinned (`reprice`); with a provider or cost limit in
+  force a model with no endpoint data is left out or blocks. `_stale_read` blocks a plan on a version older than
+  one already known. A run that is not manual needs `auto_apply`, rechecked just before the write, and keeps the
+  plan's warnings in its record. `scripts/preset_probe.py` writes under `OPENROUTER_MANAGEMENT_KEY` likewise, and
   names on every write the workspace its `GET /key` gives the API key (a management key is tied to no workspace, so
   a write without it would land in the account's default one); it refuses to run when it cannot find that out. A read
   of a preset right after a write is often stale (the previous version), so the probe re-reads until the version
@@ -199,7 +206,9 @@ docker compose logs -f vibonomics
   contract stable; the UI is built against it. Give a schema a name no other router uses: two classes of
   one name are both renamed in the generated types. With `VIBONOMICS_OPEN_READ` a visitor may call every GET
   and the one read-only POST, so a new route that changes something is refused until someone lists it in
-  `api/auth.py`; a GET that returns a secret must withhold it from a visitor (`is_authenticated`). Keep
+  `api/auth.py`; a GET that returns a secret must withhold it from a visitor (`is_authenticated`). That includes
+  a preset's prompt, block lists, template and run messages, and any provider error text, which can quote the end
+  of a key. Keep
   `tests/test_open_read.py` passing: it walks every route. `POST /api/models/value` is for programs, not the UI;
   keep its contract stable too. A route that publishes an SSE event calls `session.commit()` first
   (`get_session` commits only after the handler returns), or a client that refetches on the event reads the old state.

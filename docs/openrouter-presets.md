@@ -6,7 +6,8 @@ A preset is a named bundle of model and routing settings that any client selects
 `model: "@preset/<slug>"`. Vibonomics can keep presets pointed at the best value of the day, so a harness
 that cannot pin a provider still follows them. Presets have their own **Presets** page in the navigation; the
 OpenRouter keys they need are under **Settings → Providers**. A visitor to an instance that is open to read sees
-each managed preset's address there and the model it last pointed at, without the editor.
+each managed preset's address there and the model it last pointed at, without the editor, and none of its
+system prompt, blocklists, template or run messages.
 
 ## How it works
 
@@ -38,7 +39,11 @@ each managed preset's address there and the model it last pointed at, without th
   OpenRouter did not keep.
 - **Which providers.** The cheapest endpoints for that task, up to 10, written to `provider.only` and
   `provider.order`. With several models each takes a turn at its cheapest endpoint, so the first can't use
-  every slot, and a provider two models share is listed once. A discounted endpoint wins on price.
+  every slot, and a provider two models share is listed once. A discounted endpoint wins on price. A model is
+  ranked, and held to your cost limit, at the price of the endpoints the preset can pin, not its listed price,
+  and no endpoint over the limit is pinned. With a provider list, a blocklist or a cost limit in force, a model
+  with no provider data is left out, or the plan is blocked if the preset already uses it, because the limit
+  could not be applied to it.
 - **Route.** `fallback` (the default) writes no `route` and takes the models in order. `sort` writes
   `route: "sort"` and `provider.sort` (price, throughput or latency; price if you pick none). Both keys are
   Vibonomics's: on `fallback` it takes them off a preset that has them. OpenRouter's docs do not describe
@@ -80,7 +85,9 @@ each managed preset's address there and the model it last pointed at, without th
   none if you remove it, otherwise the live one, sent back as it is. A preset with a system prompt is no longer
   refused. When a write replaces or removes the live prompt, Vibonomics first keeps the old text (up to 20,000
   characters) and the preview shows when. After the write it checks the stored prompt against what it sent
-  and names `system_prompt` among the keys OpenRouter did not keep if they differ.
+  and names `system_prompt` among the keys OpenRouter did not keep if they differ. Signed in, you can read the
+  kept text at `GET /api/presets/<name>/system-backup`. A live prompt over 20,000 characters is shown cut, and
+  a plan that would write the cut copy back is blocked.
 - **What it will write.** A slug it created itself, or one you adopted. It never deletes: OpenRouter's API has
   no delete, so remove one in the web UI, which archives it. An archived preset takes no new versions, so
   Vibonomics reports that instead of writing; restore it or choose another name.
@@ -103,7 +110,8 @@ each managed preset's address there and the model it last pointed at, without th
   stand, so you can try settings before keeping them; such a preview is marked, and cannot be applied. **View API call** opens the exact
   request it would send. **Apply** sends that plan, and only that plan: if anything moved since you looked,
   it refuses and asks you to preview again. After a write it reads the preset back and names any key
-  OpenRouter did not keep.
+  OpenRouter did not keep. A plan is blocked when OpenRouter returns an older version of the preset than one
+  already known, and a write that is numbered other than the next version says so.
 - **Live check before every write.** The ranking runs on model data from the last refresh, which can be hours
   old. So the preview, and again the apply that writes, read OpenRouter's public listing for each model in the
   preset (no key is sent) and check what is about to be written against it: every provider the preset names is
@@ -114,7 +122,8 @@ each managed preset's address there and the model it last pointed at, without th
   on a preset that is already up to date too, so the preview shows the health of what is written. It also
   reads your guardrails: a model none of whose live endpoints passes the quantization and ignore lists is a
   warning (this preset will never be served it), and an error if that is true of every model; a pinned endpoint
-  that lacks a parameter you set is an error with `require_parameters` on and a warning without it.
+  that lacks a parameter you set is an error with `require_parameters` on and a warning without it. A pinned
+  provider whose live price puts one task over your cost limit is an error.
 - **Free models.** Free models are left out unless you switch on **Allow free models**. They share an
   account-wide daily request cap (1000 a day with credits, 50 without), and the OpenRouter card on the main
   page shows how much of it today's requests have used and when it resets (00:00 UTC), as of its last refresh.
@@ -130,7 +139,8 @@ each managed preset's address there and the model it last pointed at, without th
     too, the fallback is tried first, and the plan is refused only if it could not be added.
 - **On a schedule.** A separate switch updates a preset every N hours (as little as 0.5, which is every
   30 minutes) with no one watching, each on its own timer. Off by default, and it needs the write switch
-  too. After a restart, any preset that is overdue runs once.
+  too. After a restart, any preset that is overdue runs once. What a scheduled run warned of is kept with its
+  result on the preset.
 - **Saving sends it.** With the write switch on, **Save** on this page also sends the update straight away:
   it plans from what was just saved and applies that plan, so a change reaches OpenRouter without a second
   step. If the saved settings leave the preset as it is, nothing is sent and the page says so.
@@ -147,8 +157,10 @@ API key, and requests to `@preset/<name>` are ordinary calls. Without a manageme
 live-check error, Apply stays off, and a scheduled run is recorded as blocked; a preset that is already up to
 date needs none. The management key is taken from the same provider row as the API key, never from another row,
 because a management key belongs to an account. The write names the workspace: the preset's own for an update,
-the API key's (read from the last balance refresh) for a new one, so the preset lands where `@preset/` requests
-look for it. If OpenRouter answers from a different workspace than the one asked for, nothing is recorded.
+the API key's (remembered from the last balance refresh that read it) for a new one, so the preset lands where
+`@preset/` requests look for it. A preset is not created while that workspace is unknown. If OpenRouter answers
+from a different workspace than the one asked for, or answers a create with a version above 1, nothing is
+recorded.
 
 ## Preset catalogue
 
