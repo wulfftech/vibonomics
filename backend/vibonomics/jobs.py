@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -489,7 +489,12 @@ async def _refresh_benchmarks(run_id: int) -> dict[str, Any]:
             records = await asyncio.wait_for(source.fetch(), PROVIDER_TIMEOUT)
             # A source that skipped part of its data keeps the stored rows of what it skipped.
             matched = await asyncio.to_thread(
-                persist_scores, source_id, records, matcher, keep_missing_metrics=bool(source.partial_errors)
+                persist_scores,
+                source_id,
+                records,
+                matcher,
+                keep_missing_metrics=bool(source.partial_errors),
+                keep_submissions=source.unread_submissions,
             )
         except Exception as exc:
             text = failure_text(exc, PROVIDER_TIMEOUT)
@@ -584,12 +589,18 @@ def _percentiles(values: list[float], higher_is_better: bool) -> list[float]:
 
 
 def persist_scores(
-    source_id: str, records: list[ScoreRecord], matcher: Matcher, *, keep_missing_metrics: bool = False
+    source_id: str,
+    records: list[ScoreRecord],
+    matcher: Matcher,
+    *,
+    keep_missing_metrics: bool = False,
+    keep_submissions: Collection[str] = (),
 ) -> int:
     """Replace a source's stored scores with ``records`` and return how many matched a model.
 
     With ``keep_missing_metrics`` only the metrics present in ``records`` are replaced: a source that could
-    not fetch one of its leaderboards must not wipe the stored scores for it.
+    not fetch one of its leaderboards must not wipe the stored scores for it. A row stored from one of
+    ``keep_submissions`` stays too, unless ``records`` has a better one for the same model.
     """
     cls = SOURCES[source_id]
     ts = now()
@@ -604,9 +615,15 @@ def persist_scores(
         stmt = delete(BenchmarkScore).where(BenchmarkScore.source == source_id)
         if keep_missing_metrics:
             stmt = stmt.where(BenchmarkScore.metric.in_(present))
-        s.execute(stmt)
+        if keep_submissions:
+            removed = s.scalars(stmt.returning(BenchmarkScore)).all()
+            kept = [_as_record(row) for row in removed if (row.extra or {}).get("submission") in keep_submissions]
+            s.expunge_all()
+        else:
+            s.execute(stmt)
+            kept = []
         matcher.operator_aliases = {(a.source, a.source_model): a.canonical_id for a in s.scalars(select(ModelAlias))}
-        for rec in records:
+        for rec, fetched_at in [*((rec, ts) for rec in records), *kept]:
             metric = metrics.get(rec.metric)
             if metric is None:
                 continue
@@ -616,6 +633,8 @@ def persist_scores(
             effort = rec.effort or matcher.effort(rec.source_model)
             canonical, method = matcher.match(source_id, rec.source_model, rec.model_ids, rec.fallback_ids)
             key = (rec.metric, rec.source_model, effort)
+            if fetched_at is not ts and key in rows and not _better(rec.value, rows[key]):
+                continue
             rows[key] = BenchmarkScore(
                 source=source_id,
                 metric=rec.metric,
@@ -635,7 +654,7 @@ def persist_scores(
                     "model_ids": [i for i in rec.model_ids if i],
                     "fallback_ids": [i for i in rec.fallback_ids if i],
                 },
-                fetched_at=ts,
+                fetched_at=fetched_at,
             )
         if skipped:
             log.warning("Benchmark source %s: skipped %d non-finite values", source_id, skipped)
@@ -648,6 +667,29 @@ def persist_scores(
                 row.percentile = pct
         s.add_all(rows.values())
     return sum(1 for r in rows.values() if r.canonical_id)
+
+
+def _as_record(row: BenchmarkScore) -> tuple[ScoreRecord, datetime]:
+    """A stored score as the source gave it, and when, to be matched and stored again."""
+    extra = dict(row.extra or {})
+    record = ScoreRecord(
+        metric=row.metric,
+        source_model=row.source_model,
+        value=row.value,
+        effort=row.effort,
+        model_ids=extra.pop("model_ids", []),
+        fallback_ids=extra.pop("fallback_ids", []),
+        cost_per_task=row.cost_per_task,
+        tokens_per_task=row.tokens_per_task,
+        as_of=row.as_of,
+        url=row.url,
+        extra=extra,
+    )
+    return record, row.fetched_at
+
+
+def _better(value: float, row: BenchmarkScore) -> bool:
+    return value > row.value if row.higher_is_better else value < row.value
 
 
 async def rematch_scores() -> int:

@@ -90,6 +90,9 @@ class BenchmarkSource:
         # means the fetch was complete; otherwise the refresh keeps the stored scores for what is missing
         # instead of deleting them, and reports the run as partial.
         self.partial_errors: list[str] = []
+        # Submissions (``extra["submission"]``) that could not be read, for a source that keeps one per row. The
+        # refresh keeps the rows stored from them.
+        self.unread_submissions: set[str] = set()
 
     async def fetch(self) -> list[ScoreRecord]:
         raise NotImplementedError

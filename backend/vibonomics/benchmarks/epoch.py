@@ -11,10 +11,12 @@ groups and display names, which we pass along as matching hints.
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import re
 import zipfile
+import zlib
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,6 +28,7 @@ from .matching import effort_word, split_qualifiers
 
 ZIP_URL = "https://epoch.ai/data/benchmark_data.zip"
 MAX_BYTES = 50 * 1024 * 1024
+MAX_CSV_BYTES = 64 * 1024 * 1024  # of one file once decompressed; the largest is a few MB
 MAX_HINTS = 6
 _ECI = "epoch_capabilities_index/eci_scores.csv"
 _RUNS = {
@@ -64,11 +67,22 @@ async def download_zip(url: str = ZIP_URL, max_bytes: int = MAX_BYTES) -> bytes:
 
 
 def read_csv(zf: zipfile.ZipFile, name: str) -> list[dict[str, str]]:
-    """Rows of one CSV in the archive (matched by path suffix, so a top-level folder doesn't matter)."""
+    """Rows of one CSV in the archive (matched by path suffix, so a top-level folder doesn't matter).
+
+    Raises ``FetchError`` when the file is missing, damaged or too large: no rows would read as an empty leaderboard.
+    """
     member = next((n for n in zf.namelist() if n == name or n.endswith("/" + name)), None)
     if member is None:
-        return []
-    text = zf.read(member).decode("utf-8-sig", errors="replace")
+        raise FetchError(f"{name} is missing from the archive")
+    try:
+        with zf.open(member) as file:
+            # Counted as it is read, because the size an archive declares need not be true.
+            raw = file.read(MAX_CSV_BYTES + 1)
+    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError) as exc:
+        raise FetchError(f"{name} could not be read: {type(exc).__name__}") from exc
+    if len(raw) > MAX_CSV_BYTES:
+        raise FetchError(f"{name} is over {MAX_CSV_BYTES // 1_048_576} MB")
+    text = raw.decode("utf-8-sig", errors="replace")
     return [{(k or "").strip(): (v or "").strip() for k, v in row.items()} for row in csv.DictReader(io.StringIO(text))]
 
 
@@ -143,16 +157,20 @@ class EpochSource(BenchmarkSource):
     )
 
     async def fetch(self) -> list[ScoreRecord]:
-        blob = await download_zip()
+        # In a thread: unpacking and parsing would hold up every request.
+        return await asyncio.to_thread(self._parse, await download_zip())
+
+    def _parse(self, blob: bytes) -> list[ScoreRecord]:
         try:
             zf = zipfile.ZipFile(io.BytesIO(blob))
         except zipfile.BadZipFile as exc:
             raise FetchError(f"{ZIP_URL}: not a zip archive") from exc
         with zf:
-            return parse_archive(zf)
+            return parse_archive(zf, self.partial_errors)
 
 
-def parse_archive(zf: zipfile.ZipFile) -> list[ScoreRecord]:
+def parse_archive(zf: zipfile.ZipFile, partial_errors: list[str]) -> list[ScoreRecord]:
+    """Every score in the archive. A run file that gives none is named in ``partial_errors``."""
     today = datetime.now(UTC).date().isoformat()
     meta = {r["model_version"]: r for r in read_csv(zf, "model_metadata.csv") if r.get("model_version")}
     by_group: dict[str, list[str]] = {}
@@ -186,7 +204,12 @@ def parse_archive(zf: zipfile.ZipFile) -> list[ScoreRecord]:
 
     for file, (metric, url) in _RUNS.items():
         best: dict[str, ScoreRecord] = {}
-        for row in read_csv(zf, file):
+        try:
+            rows = read_csv(zf, file)
+        except FetchError as exc:
+            partial_errors.append(str(exc))
+            continue
+        for row in rows:
             version = row.get("Model version")
             value = _num(row.get("Best score (across scorers)"))
             if value is None:
@@ -214,6 +237,8 @@ def parse_archive(zf: zipfile.ZipFile) -> list[ScoreRecord]:
                     "release_date": row.get("Release date") or None,
                 },
             )
+        if not best:
+            partial_errors.append(f"{file} holds no scores")
         records.extend(best.values())
 
     if not any(r.metric == "eci" for r in records):

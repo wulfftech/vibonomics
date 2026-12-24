@@ -123,10 +123,12 @@ def name_hints(name: str) -> tuple[list[str], str, list[str]]:
 
 def rows_to_records(config: str, rows: list[dict[str, Any]]) -> list[ScoreRecord]:
     records: list[ScoreRecord] = []
-    # ``latest`` should hold one publish date, but keep only the newest if several slip in.
-    dates = sorted({str(r.get("leaderboard_publish_date") or "") for r in rows})
-    newest = dates[-1] if dates else ""
     for category, metric, column in _WANTED[config]:
+        # ``latest`` should hold one publish date, but keep only the newest if several slip in. Taken per category,
+        # since one can be published later than the others.
+        newest = max(
+            (str(r.get("leaderboard_publish_date") or "") for r in rows if r.get("category") == category), default=""
+        )
         for row in rows:
             if row.get("category") != category or str(row.get("leaderboard_publish_date") or "") != newest:
                 continue

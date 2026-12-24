@@ -62,6 +62,14 @@ def test_arena_text_records():
     assert first.value > 1000
 
 
+def test_an_arena_category_published_later_does_not_drop_the_others():
+    rows = [dict(r) for r in load("arena/text_style_control.json")]
+    for row in rows:
+        row["leaderboard_publish_date"] = "2026-12-02" if row["category"] == "coding" else "2026-12-01"
+    dates = {r.metric: r.as_of for r in arena.rows_to_records("text_style_control", rows)}
+    assert dates == {"text": "2026-12-01", "text_coding": "2026-12-02"}
+
+
 def test_arena_agent_scores_are_normalised():
     records = arena.rows_to_records("agent", load("arena/agent.json"))
     assert records and records[0].metric == "agent"
@@ -95,12 +103,73 @@ def _epoch_zip() -> zipfile.ZipFile:
 
 def test_epoch_archive_parsing():
     with _epoch_zip() as zf:
-        records = epoch.parse_archive(zf)
+        missing: list[str] = []
+        records = epoch.parse_archive(zf, missing)
+    assert missing == []
     assert any(r.metric == "eci" for r in records)
     assert any(r.metric == "swe_bench_verified" for r in records)
     eci = next(r for r in records if r.metric == "eci")
     assert eci.value > 0
     assert eci.model_ids
+
+
+def _repacked(change) -> bytes:
+    """The archive with ``change(name, data)`` applied to each file; None leaves the file out."""
+    buffer = io.BytesIO()
+    with _epoch_zip() as old, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as new:
+        for name in old.namelist():
+            data = change(name, old.read(name))
+            if data is not None:
+                new.writestr(name, data)
+    return buffer.getvalue()
+
+
+async def _fetch_epoch(monkeypatch, blob: bytes) -> tuple[list[ScoreRecord], list[str]]:
+    async def download_zip() -> bytes:
+        return blob
+
+    monkeypatch.setattr(epoch, "download_zip", download_zip)
+    source = epoch.EpochSource(_bench_context())
+    return await source.fetch(), source.partial_errors
+
+
+@pytest.mark.parametrize("left", [None, b"Model version,mean_score\n"], ids=["missing", "empty"])
+async def test_an_epoch_run_file_that_gives_no_scores_makes_the_fetch_partial(monkeypatch, left):
+    records, errors = await _fetch_epoch(
+        monkeypatch, _repacked(lambda name, data: left if name == "mirrorcode.csv" else data)
+    )
+    assert {r.metric for r in records} == {"eci", "swe_bench_verified"}
+    assert len(errors) == 1 and "mirrorcode.csv" in errors[0]
+
+
+async def test_an_epoch_archive_without_the_names_or_the_index_is_a_failure(monkeypatch):
+    for gone in ("model_metadata.csv", "epoch_capabilities_index/eci_scores.csv"):
+        with pytest.raises(FetchError, match=gone.rsplit("/", 1)[-1]):
+            await _fetch_epoch(monkeypatch, _repacked(lambda name, data, gone=gone: None if name == gone else data))
+
+
+async def test_an_epoch_file_is_not_unpacked_past_the_cap(monkeypatch):
+    monkeypatch.setattr(epoch, "MAX_CSV_BYTES", 200_000)
+    bomb = _repacked(lambda name, data: data + b"x" * 5_000_000 if name == "mirrorcode.csv" else data)
+    assert len(bomb) < 200_000
+    records, errors = await _fetch_epoch(monkeypatch, bomb)
+    assert "mirrorcode" not in {r.metric for r in records}
+    assert len(errors) == 1 and "mirrorcode.csv is over" in errors[0]
+
+
+async def test_epoch_is_unpacked_off_the_event_loop(monkeypatch):
+    import threading
+
+    threads = []
+    parse = epoch.parse_archive
+
+    def note(*args):
+        threads.append(threading.current_thread())
+        return parse(*args)
+
+    monkeypatch.setattr(epoch, "parse_archive", note)
+    await _fetch_epoch(monkeypatch, _repacked(lambda name, data: data))
+    assert threads and threads[0] is not threading.main_thread()
 
 
 def test_epoch_split_version():
@@ -513,6 +582,61 @@ async def test_a_leaderboard_that_failed_to_load_keeps_its_stored_scores(databas
     state.update(errors=[], value=3.0)
     await jobs.run_job("benchmarks")
     assert _stored_metrics("halfway") == {"a": 3.0}
+
+
+async def test_terminal_bench_keeps_the_scores_of_submissions_it_could_not_read(database, monkeypatch):
+    def submission(model: str, accuracy: float) -> dict:
+        return {"source_filter": {"model_name": model}, "metrics": {"accuracy": accuracy, "n_trials": 5}}
+
+    files = {
+        "2026-09-01-a-best.json": submission("acme/a", 80),
+        "2026-08-01-a-old.json": submission("acme/a", 40),
+        "2026-09-01-b.json": submission("acme/b", 60),
+        "2026-09-01-c.json": submission("acme/c", 20),
+    }
+    down: set[str] = set()
+
+    async def get_json(url: str, **_kwargs):
+        if url == terminal_bench.LIST_URL:
+            return [{"name": name, "type": "file"} for name in files]
+        name = url.rsplit("/", 1)[-1]
+        if name in down:
+            raise FetchError(f"GET {url}: HTTP 503")
+        return files[name]
+
+    async def load_catalog(force: bool = False) -> ModelsDevCatalog:
+        return _catalog()
+
+    def stored() -> dict[str, tuple[float, float]]:
+        with session_scope() as s:
+            rows = s.scalars(select(BenchmarkScore).where(BenchmarkScore.source == "terminal-bench"))
+            return {r.source_model: (r.value, r.percentile) for r in rows}
+
+    monkeypatch.setattr(events, "_loop", None)
+    monkeypatch.setattr(jobs, "SOURCES", {"terminal-bench": terminal_bench.TerminalBenchSource})
+    monkeypatch.setattr(jobs, "load_catalog", load_catalog)
+    monkeypatch.setattr(terminal_bench, "get_json", get_json)
+    await jobs.run_job("benchmarks")
+    first = stored()
+    assert {m: v for m, (v, _p) in first.items()} == {"acme/a": 80, "acme/b": 60, "acme/c": 20}
+
+    # The best run of "a" and the only run of "b" cannot be read; "c" has a new score.
+    down.update({"2026-09-01-a-best.json", "2026-09-01-b.json"})
+    files["2026-09-01-c.json"] = submission("acme/c", 90)
+    await jobs.run_job("benchmarks")
+    second = stored()
+    assert {m: v for m, (v, _p) in second.items()} == {"acme/a": 80, "acme/b": 60, "acme/c": 90}
+    assert second["acme/c"][1] > second["acme/a"][1] > second["acme/b"][1]
+    with session_scope() as s:
+        run = s.scalars(select(RefreshRun).order_by(RefreshRun.id.desc())).first()
+        assert run.status == "partial"
+        assert "2 submissions could not be read" in run.message
+
+    # A submission that is gone from the leaderboard takes its score with it.
+    down.clear()
+    del files["2026-09-01-b.json"]
+    await jobs.run_job("benchmarks")
+    assert set(stored()) == {"acme/a", "acme/c"}
 
 
 async def test_arena_reports_the_subsets_it_could_not_load(monkeypatch):

@@ -138,16 +138,25 @@ class TerminalBenchSource(BenchmarkSource):
         files.sort(reverse=True)  # newest first, so the cap drops the oldest
         sem = asyncio.Semaphore(CONCURRENCY)
 
+        failed: list[str] = []
+
         async def one(name: str, url: str) -> ScoreRecord | None:
             async with sem:
                 try:
-                    return parse_submission(name, await get_json(url, timeout=60))
+                    record = parse_submission(name, await get_json(url, timeout=60))
                 except FetchError as exc:
                     log.warning("Terminal-Bench submission %s skipped: %s", name, exc)
-                    return None
+                    failed.append(name)
+                    record = None
+            if record is None:
+                self.unread_submissions.add(name)
+            return record
 
         parsed = await asyncio.gather(*(one(n, u) for n, u in files[:MAX_FILES]))
         records = [r for r in parsed if r is not None]
+        if failed:
+            # A file that loads but holds no score is not named: it would leave every refresh partial for good.
+            self.partial_errors.append(f"{len(failed)} submissions could not be read, such as {min(failed)}")
         if not records:
             raise FetchError("Terminal-Bench: none of the submission files could be parsed")
 
