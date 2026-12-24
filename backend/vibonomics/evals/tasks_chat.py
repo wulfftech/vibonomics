@@ -139,6 +139,7 @@ TOOL_ARGS = TaskDef(
         "tool_calls": {
             "mode": "sequence",
             "expect": [{"name": "create_note", "args": {"title": "Groceries", "body": "milk, eggs"}}],
+            "forbid": ["send_email"],
             "args_exact": True,
         }
     },
@@ -230,6 +231,12 @@ CONTEXT_TRAP = TaskDef(
     check={"answer": {"regex": ABSENT_ANSWER}},
 )
 
+# The amount alone, or a sentence that ends with it: "$1.05" and "10 cents" must not pass for containing one.
+FIVE_CENTS = (
+    r"(?:\A|\n)\W*(?:(?:the|a)\s+ball\s+costs?\W+)?"
+    r"(?:\$?\s*0?\.050*(?:\s*(?:dollars?|usd))?|(?:5|five)\s*(?:cents?\b|c\b|¢))\W*\Z"
+)
+
 REASON_MATH = TaskDef(
     id="reason-math",
     name="Reasoning puzzle",
@@ -240,7 +247,7 @@ REASON_MATH = TaskDef(
         "A bat and a ball cost $1.10 together. The bat costs $1.00 more than the ball. "
         "How much does the ball cost? Answer with the amount only."
     ),
-    check={"answer": {"regex": r"(0?\.05|5\s*cents)"}},
+    check={"answer": {"regex": FIVE_CENTS}},
 )
 
 TOOL_TASKS = (TOOL_PICK, TOOL_NO_CALL, TOOL_SEQUENCE, TOOL_ARGS)

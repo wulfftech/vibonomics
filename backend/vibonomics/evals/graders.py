@@ -15,6 +15,14 @@ def _norm(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+def _contains(text: str, phrase: str) -> bool:
+    """Whether ``phrase`` is in ``text`` as whole words: ``3`` is not in ``30``."""
+    wanted = _norm(phrase)
+    start = r"(?<!\w)" if re.match(r"\w", wanted) else ""
+    end = r"(?!\w)" if re.search(r"\w$", wanted) else ""
+    return re.search(f"{start}{re.escape(wanted)}{end}", _norm(text)) is not None
+
+
 def _answer_matches(answer: str, spec: dict[str, Any]) -> tuple[bool, str]:
     text = answer.strip()
     if not text:
@@ -48,7 +56,7 @@ def grade_answer(answer: str, check: dict[str, Any]) -> tuple[float, str]:
         score, detail = 100.0, "format constraints only"
 
     for banned in spec.get("not_contains") or []:
-        if _norm(banned) in _norm(answer):
+        if _contains(answer, banned):
             score = 0.0
             detail += f"; contains forbidden text {banned!r}"
     if spec.get("max_words") and len(answer.split()) > int(spec["max_words"]):
@@ -126,7 +134,11 @@ def _json_matches(parsed: Any, spec: dict[str, Any]) -> tuple[bool, str]:
 
 
 def grade_tool_calls(tool_calls: list[dict[str, Any]], answer: str, check: dict[str, Any]) -> tuple[float, str]:
-    """Grade tool use. ``expect`` is a list of {name, args} in call order."""
+    """Grade tool use. ``expect`` is a list of {name, args} in call order.
+
+    A call beyond the expected ones counts against the score like a wrong one, and a call to a tool in ``forbid``,
+    one the prompt rules out, scores nothing.
+    """
     spec = check.get("tool_calls") or {}
     expect = spec.get("expect") or []
     if spec.get("no_tools"):
@@ -137,11 +149,14 @@ def grade_tool_calls(tool_calls: list[dict[str, Any]], answer: str, check: dict[
 
     if not tool_calls:
         return 0.0, "no tool calls made"
+    ruled_out = [str(c.get("name")) for c in tool_calls if c.get("name") in (spec.get("forbid") or [])]
+    if ruled_out:
+        return 0.0, f"called {', '.join(ruled_out)}, which the task rules out"
     mode = spec.get("mode", "first")
     if mode == "first":
-        call = tool_calls[0]
-        ok, detail = _call_matches(call, expect[0] if expect else {}, spec)
-        return (100.0 if ok else 0.0), detail
+        ok, detail = _call_matches(tool_calls[0], expect[0] if expect else {}, spec)
+        extra = _extra_calls(tool_calls[1:])
+        return (round(100.0 / len(tool_calls), 1) if ok else 0.0), "; ".join([detail, *extra])
     calls = tool_calls[: len(expect)] if mode == "sequence" else tool_calls
     if mode == "sequence" and len(tool_calls) < len(expect):
         return 0.0, f"expected {len(expect)} calls, got {len(tool_calls)}"
@@ -154,7 +169,12 @@ def grade_tool_calls(tool_calls: list[dict[str, Any]], answer: str, check: dict[
         ok, detail = _call_matches(calls[index], wanted, spec)
         matched += 1 if ok else 0
         details.append(f"{wanted.get('name')}: {detail}")
-    return round(100.0 * matched / len(expect), 1) if expect else 0.0, "; ".join(details)
+    details += _extra_calls(tool_calls[len(expect) :])
+    return round(100.0 * matched / max(len(expect), len(tool_calls)), 1) if expect else 0.0, "; ".join(details)
+
+
+def _extra_calls(calls: list[dict[str, Any]]) -> list[str]:
+    return ["also called " + ", ".join(str(c.get("name")) for c in calls)] if calls else []
 
 
 def _call_matches(call: dict[str, Any], wanted: dict[str, Any], spec: dict[str, Any]) -> tuple[bool, str]:

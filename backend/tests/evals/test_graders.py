@@ -1,5 +1,8 @@
+import pytest
+
 from vibonomics.evals.graders import grade_answer, grade_tool_calls
-from vibonomics.evals.tasks_chat import CONTEXT_TRAP
+from vibonomics.evals.suites import SUITES  # noqa: F401  (first: the task modules import it, and it builds from them)
+from vibonomics.evals.tasks_chat import CONTEXT_ANSWER, CONTEXT_TRAP, REASON_MATH, TOOL_ARGS, TOOL_PICK
 
 
 def test_trap_accepts_any_way_of_saying_the_passage_is_silent():
@@ -132,3 +135,65 @@ def test_expected_arguments_must_match():
     assert grade_tool_calls(exact, "", spec)[0] == 100
     assert grade_tool_calls(extra_keys, "", spec)[0] == 100
     assert grade_tool_calls(wrong_body, "", spec)[0] == 0
+
+
+FORECAST = {"name": "get_forecast", "arguments": {"city": "Paris"}}
+NOTE = {"name": "create_note", "arguments": {"title": "Groceries", "body": "milk, eggs"}}
+EMAIL = {"name": "send_email", "arguments": {"to": "sam@example.com", "subject": "Groceries"}}
+
+
+def test_a_call_the_task_rules_out_scores_nothing():
+    assert grade_tool_calls([NOTE], "", TOOL_ARGS.check)[0] == 100
+    score, detail = grade_tool_calls([NOTE, EMAIL], "", TOOL_ARGS.check)
+    assert score == 0
+    assert "send_email" in detail
+
+
+def test_calls_beyond_the_expected_ones_cost_marks():
+    # one of the two notes was not asked for
+    assert grade_tool_calls([NOTE, NOTE], "", TOOL_ARGS.check)[0] == 50
+    search = {"name": "search_web", "arguments": {"query": "Paris weather"}}
+    score, detail = grade_tool_calls([FORECAST, search], "", TOOL_PICK.check)
+    assert score == 50
+    assert "also called search_web" in detail
+
+
+@pytest.mark.parametrize(
+    ("answer", "score"),
+    [
+        ("$0.05", 100),
+        ("0.05", 100),
+        ("\\$0.05", 100),
+        ("**$.05**", 100),
+        ("5¢", 100),
+        ("5 cents", 100),
+        ("Five cents.", 100),
+        ("0.05 dollars", 100),
+        ("The ball costs $0.05.", 100),
+        ("x + (x + 1.00) = 1.10, so 2x = 0.10.\n\n$0.05", 100),
+        ("$1.05", 0),
+        ("$0.10", 0),
+        ("$10.05", 0),
+        ("15 cents", 0),
+        ("55 cents", 0),
+        ("$0.051", 0),
+        ("Not 5 cents but 10 cents", 0),
+    ],
+)
+def test_the_price_of_the_ball_is_the_whole_answer(answer, score):
+    assert grade_answer(answer, REASON_MATH.check)[0] == score
+
+
+@pytest.mark.parametrize(
+    ("answer", "score"),
+    [
+        ("It retries failed uploads five times.", 100),
+        ("Five times, each capped at 30 seconds.", 100),
+        ("Five times, each capped at thirty seconds.", 100),
+        ("It retries 3 times.", 0),
+        ("Three times, not five.", 0),
+        ("Four or five times.", 0),
+    ],
+)
+def test_a_ruled_out_word_is_a_whole_word(answer, score):
+    assert grade_answer(answer, CONTEXT_ANSWER.check)[0] == score

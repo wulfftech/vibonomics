@@ -891,6 +891,7 @@ HARD_TOOL_SCHEDULE = TaskDef(
                     },
                 }
             ],
+            "forbid": ["send_email"],
             "args_exact": True,
         }
     },
@@ -951,7 +952,10 @@ HARD_REVISIONS = TaskDef(
     ),
     check={
         "answer": {
-            "regex": r"(?s)(?=.*(?:\b16(?:th)?(?:\s+of)?\s+october|october\s+16))(?=.*north car park)",
+            # The south lawn named first, or a car park named only to say it is closed, is the general rule and wrong.
+            "regex": r"(?s)\A(?=.*(?:\b16(?:th)?(?:\s+of)?\s+october|october\s+16))(?=.*north car park)"
+            r"(?!(?:(?!north car park|\b(?:not|instead|rather|unlike|while|although)\b).)*south lawn)"
+            r"(?!(?!.*entrance).*north car park\s+(?:is|was|has been|being)\s+closed)",
         }
     },
 )

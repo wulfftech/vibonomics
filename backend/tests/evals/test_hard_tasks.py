@@ -75,6 +75,7 @@ def test_the_event_arguments_must_match_exactly(change, score):
 
 def test_an_email_instead_of_the_event_scores_nothing():
     email = call("send_email", to="sam@example.com", subject="Q1 planning")
+    assert grade_tool_calls([SCHEDULE, email], "Booked.", HARD_TOOL_SCHEDULE.check)[0] == 0
     assert grade_tool_calls([email], "", HARD_TOOL_SCHEDULE.check)[0] == 0
     assert grade_tool_calls([], "Done.", HARD_TOOL_SCHEDULE.check)[0] == 0
 
@@ -123,6 +124,16 @@ def test_bullet_rules(answer, score):
         ("They assemble at the entrance to the north car park on 16 October.", 100),
         ("On the 16th of October, at the north car park entrance.", 100),
         ("October 16, at the north car park.", 100),
+        ("On 16 October they assemble at the entrance to the north car park, not on the south lawn.", 100),
+        (
+            "On 16 October, at the entrance to the north car park, although Floor 3 assembles on the south lawn "
+            "because the car park is closed.",
+            100,
+        ),
+        ("On 16 October on the south lawn, because the north car park is closed.", 0),
+        ("The south lawn on 16 October, because the north car park is closed.", 0),
+        ("The south lawn, on 16 October, since the north car park has been closed.", 0),
+        ("Since the north car park is closed, on the south lawn on 16 October.", 0),
         ("They assemble on the south lawn on 16 October.", 0),  # the update's general rule, not the exception
         ("They assemble at the north car park on 14 October.", 0),  # the original date
         ("They assemble at the north car park.", 0),  # no date
