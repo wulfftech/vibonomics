@@ -546,10 +546,11 @@ async def test_the_output_cap_stays_an_error_whether_or_not_parameters_are_requi
 
 
 async def test_a_preset_of_free_models_only_is_warned_about_the_daily_cap():
-    config, picks, providers = plan_of()
+    free = [("novita/fp4", 0.0, 0.0)]
+    config, picks, providers = plan_of({MODEL: free})
     picks[0].is_free = True
     with respx.mock(assert_all_called=False) as router:
-        live_stored(router)
+        live_stored(router, MODEL, free)
         result = await check(config, picks, providers)
     (warning,) = [i for i in result.items if i.check == "free"]
     assert (warning.level, warning.model, warning.provider) == ("warning", None, None)
