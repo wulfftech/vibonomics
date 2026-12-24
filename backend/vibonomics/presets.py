@@ -313,11 +313,22 @@ def _endpoint_cost(ep: dict[str, Any], task: Task) -> float | None:
     return task_cost(ep.get("input"), ep.get("output"), cache if isinstance(cache, int | float) else None, task)
 
 
+def _limits(cfg: PresetSettings, is_free: bool) -> dict[str, Any]:
+    """What every pinned endpoint of a model must meet, whatever else is asked of it."""
+    return {
+        "max_cost": cfg.max_task_cost,
+        "require_tools": cfg.require_tool_call,
+        "min_context": cfg.min_context,
+        "free_only": is_free,
+    }
+
+
 def _pinnable(
     endpoints: list[dict[str, Any]],
     task: Task,
     provider_block: dict[str, Any],
     cfg: PresetSettings,
+    is_free: bool,
     *,
     allow: Sequence[str] = (),
     blocked: Sequence[str] = (),
@@ -328,7 +339,7 @@ def _pinnable(
 
     Those that take what the owner sets come first; when none does, the others are returned, as ``_pin_for`` pins them.
     """
-    common: dict[str, Any] = {"allow": allow, "blocked": blocked, "max_cost": cfg.max_task_cost}
+    common: dict[str, Any] = {"allow": allow, "blocked": blocked, **_limits(cfg, is_free)}
     limit = max(len(endpoints), 1)
     return choose_endpoints(
         endpoints, task, provider_block, limit, require_params=need, max_tokens=cap, **common
@@ -390,9 +401,9 @@ def rank(
         if score is None or cost is None or score < cfg.min_score:
             continue
         endpoints = [e for e in (m.extra or {}).get("endpoints") or [] if isinstance(e, dict)]
-        usable = _pinnable(endpoints, task, managed, cfg, blocked=blocked_providers, **asked)
+        usable = _pinnable(endpoints, task, managed, cfg, bool(m.is_free), blocked=blocked_providers, **asked)
         # One a blocklist alone takes out is still costed without it, to be counted as left out by the blocklist.
-        costed = usable or _pinnable(endpoints, task, managed, cfg, **asked)
+        costed = usable or _pinnable(endpoints, task, managed, cfg, bool(m.is_free), **asked)
         if costed:
             cost = costed[0]["task_cost"]
         if cfg.max_task_cost is not None and cost > cfg.max_task_cost:
@@ -460,7 +471,7 @@ def reprice(
     kept: list[Candidate] = []
     out: list[str] = []
     for c in candidates:
-        usable = _pinnable(c.endpoints, task, provider_block, cfg, **filters)
+        usable = _pinnable(c.endpoints, task, provider_block, cfg, c.is_free, **filters)
         if not usable:
             if _priced(c.endpoints):
                 out.append(c.model_id)
@@ -487,6 +498,9 @@ def choose_endpoints(
     require_params: Sequence[str] = (),
     max_tokens: int | None = None,
     max_cost: float | None = None,
+    require_tools: bool = False,
+    min_context: int = 0,
+    free_only: bool = False,
 ) -> list[dict[str, Any]]:
     """The cheapest endpoints for one task that the preset's own provider filters would still let through.
 
@@ -496,7 +510,8 @@ def choose_endpoints(
 
     ``require_params`` skips an endpoint whose stored parameters lack one of them, and ``max_tokens`` one whose output
     cap is below it. An endpoint stored without that data (before it was kept, or not listed) is not skipped: unknown
-    is not a failure. ``max_cost`` skips one that costs more than that for the task.
+    is not a failure. ``max_cost`` skips one that costs more than that for the task, ``require_tools`` one known not to
+    take tool calls, ``min_context`` one with a smaller context window, and ``free_only`` one that charges anything.
 
     Each endpoint is costed with its own cache-read price. One that lists none is costed as uncached: the model's
     listed price is the best endpoint's, and an endpoint without a cache would be ranked ahead on a discount it does
@@ -526,6 +541,9 @@ def choose_endpoints(
             or (blocked and _blocked_by(_endpoint_names(ep), blocked))
             or unsupported(ep.get("params"), require_params)
             or cap_below(ep.get("max_completion_tokens"), max_tokens)
+            or (require_tools and unsupported(ep.get("params"), ["tools"]))
+            or cap_below(ep.get("context_length"), min_context or None)
+            or (free_only and any((ep.get(key) or 0) > 0 for key in ("input", "output", "cache_read")))
         ):
             continue
         cost = _endpoint_cost(ep, task)
@@ -1566,7 +1584,7 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             need=need,
             cap=values.get("max_tokens"),
             strict=provider_block.get("require_parameters") is True,
-            max_cost=cfg.max_task_cost,
+            limits=_limits(cfg, c.is_free),
         )
         if stop:
             return _blocked(plan, stop)
@@ -1761,7 +1779,7 @@ def _pin_for(
     need: Sequence[str],
     cap: int | None,
     strict: bool,
-    max_cost: float | None,
+    limits: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], list[str], str | None]:
     """The endpoints to pin for one model, what could not be honoured, and a reason to block the plan, if any.
 
@@ -1771,7 +1789,7 @@ def _pin_for(
     and the plan is blocked. A model with no endpoint data at all, or none that passes the other filters, is left
     unpinned as it always was.
     """
-    common = {"current": live_tags, "allow": allow, "blocked": blocked, "max_cost": max_cost}
+    common = {"current": live_tags, "allow": allow, "blocked": blocked, **limits}
     pinned = choose_endpoints(c.endpoints, task, provider_block, limit, require_params=need, max_tokens=cap, **common)
     if pinned or not need:
         return pinned, [], None

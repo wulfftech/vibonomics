@@ -154,6 +154,7 @@ async def test_each_endpoint_keeps_the_guardrail_parameters_it_supports_its_outp
         **endpoint("Full", 0.10, 0.40),
         "supported_parameters": ["max_tokens", "temperature", "logit_bias", "tools", "web_search_options", "seed"],
         "max_completion_tokens": 8192,
+        "context_length": 131072,
         "status": 0,
     }
     degraded = {
@@ -167,6 +168,7 @@ async def test_each_endpoint_keeps_the_guardrail_parameters_it_supports_its_outp
     by_provider = {e["provider"]: e for e in offer.extra["endpoints"]}
     assert by_provider["Full"]["params"] == ["max_tokens", "temperature", "tools", "seed"]
     assert (by_provider["Full"]["max_completion_tokens"], by_provider["Full"]["status"]) == (8192, 0)
+    assert (by_provider["Full"]["context_length"], by_provider["Silent"]["context_length"]) == (131072, None)
     # an endpoint that lists parameters and none of them a guardrail uses is known to support none of them
     assert by_provider["Degraded"]["params"] == []
     assert (by_provider["Degraded"]["max_completion_tokens"], by_provider["Degraded"]["status"]) == (None, -2)

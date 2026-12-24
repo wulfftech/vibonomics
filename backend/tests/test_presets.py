@@ -3945,8 +3945,15 @@ def test_taking_an_adopted_preset_out_of_the_list_forgets_its_prompt_backup_too(
 # ---- capability-aware pinning, and the quantization and ignore guardrails -------------------------------------------
 
 
-def _endpoint(tag: str, price: float, params: list[str] | None, cap: int | None = None, quant="fp8") -> dict[str, Any]:
-    """An endpoint as the adapter stores it, with the parameters it supports and its output cap."""
+def _endpoint(
+    tag: str, price: float, params: list[str] | None, cap: int | None = None, quant="fp8", tools: bool = True
+) -> dict[str, Any]:
+    """An endpoint as the adapter stores it, with the parameters it supports and its output cap.
+
+    It takes tool calls unless ``tools`` is off, as the endpoints of a model listed for them do.
+    """
+    if params is not None and tools and "tools" not in params:
+        params = [*params, "tools"]
     return {
         "provider": tag.split("/")[0].title(),
         "tag": tag,
@@ -4863,3 +4870,57 @@ def test_a_shared_provider_above_the_limit_for_another_listed_model_is_not_liste
         plan = _plan(client)
     assert plan["config"]["models"] == ["acme/best", "acme/steady"]
     assert plan["config"]["provider"]["only"] == ["best-only/fp8", "steady-only/fp8"]
+
+
+# ---- what the preset requires, asked of the endpoints themselves ----------------------------------------------
+
+
+def _plan_missing(client: TestClient) -> dict[str, Any]:
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        return _plan(client)
+
+
+def test_a_provider_without_tool_calls_is_not_pinned_when_the_preset_requires_them(client):
+    _stored("acme/best", _endpoint("cheap/fp8", 0.05, ["temperature"], tools=False), _endpoint("tooled/fp8", 0.1, []))
+    _settings(max_providers=1)
+    assert _tags_of(_plan_missing(client)) == ["tooled/fp8"]
+    _settings(max_providers=1, require_tool_call=False)
+    _price("acme/notools", 5.0, 5.0)  # otherwise it takes the lead once tool calls are not required
+    assert _tags_of(_plan_missing(client)) == ["cheap/fp8"]
+
+
+def test_a_provider_whose_context_window_is_below_the_minimum_is_not_pinned(client):
+    short = {**_endpoint("cheap/fp8", 0.05, None), "context_length": 32_000}
+    long = {**_endpoint("long/fp8", 0.1, None), "context_length": 200_000}
+    unknown = _endpoint("unsaid/fp8", 0.12, None)  # stored before the window was kept: not known to be short
+    _stored("acme/best", short, long, unknown)
+    assert _tags_of(_plan_missing(client)) == ["long/fp8", "unsaid/fp8"]
+
+
+def test_a_model_no_provider_of_which_takes_tool_calls_is_left_out(client):
+    _stored("acme/best", _endpoint("cheap/fp8", 0.05, ["temperature"], tools=False))
+    plan = _plan_missing(client)
+    assert plan["config"]["model"] != "acme/best"
+    assert "cheap/fp8" not in json.dumps(plan["config"])
+
+
+def test_a_free_model_is_only_pinned_to_endpoints_that_charge_nothing(client):
+    paid = _endpoint("paid/fp8", 0.5, ["tools"])
+    cached = {**_endpoint("cache-fee/fp8", 0.0, ["tools"]), "cache_read": 0.1}
+    zero = _endpoint("zero/fp8", 0.0, ["tools"])
+    _stored("acme/free:free", paid, cached, zero)
+    _settings(include_free=True, max_models=1)
+    assert _tags_of(_plan_missing(client)) == ["zero/fp8"]
+
+
+def test_a_free_model_whose_provider_charges_by_the_time_of_writing_is_not_written(client):
+    _stored("acme/free:free", _endpoint("zero/fp8", 0.0, ["tools"]))
+    _settings(include_free=True, max_models=1)
+    live = [_live_ep("zero/fp8", 0.2, 0.8, supported_parameters=["tools"])]
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        router.get(f"{BASE}/models/acme/free:free/endpoints").mock(return_value=_live_response(live))
+        plan = _plan(client)
+    assert plan["valid"] is False
+    assert [c["check"] for c in _errors(plan)] == ["price"]

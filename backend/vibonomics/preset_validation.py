@@ -321,8 +321,10 @@ def _check_endpoint(
             Check("warning", "health", model, tag, f"{tag} on {model} was up {uptime:g}% of the last 30 minutes.")
         )
 
-    if len(matched) == 1 and str(ep.get("tag") or "").lower() == tag.lower():
-        pricing = ep.get("pricing") if isinstance(ep.get("pricing"), dict) else {}
+    pricing = ep.get("pricing") if isinstance(ep.get("pricing"), dict) else {}
+    if pick is not None and pick.is_free and any(_per_million(pricing.get(k)) for k in ("prompt", "completion")):
+        out.append(Check("error", "price", model, tag, f"{tag} on {model} now charges, and {model} is listed as free."))
+    elif len(matched) == 1 and str(ep.get("tag") or "").lower() == tag.lower():
         planned_in, planned_out = _planned_price(tag, pick, row)
         moved = []
         for label, planned, live in (

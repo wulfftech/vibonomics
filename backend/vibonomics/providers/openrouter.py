@@ -173,6 +173,7 @@ class OpenRouterAdapter(ProviderAdapter):
                 p = ep.get("pricing") or {}
                 listed_params = ep.get("supported_parameters")
                 cap = ep.get("max_completion_tokens")
+                window = ep.get("context_length")
                 summary.append(
                     {
                         "provider": ep.get("provider_name"),
@@ -193,6 +194,7 @@ class OpenRouterAdapter(ProviderAdapter):
                             else None
                         ),
                         "max_completion_tokens": int(cap) if isinstance(cap, int | float) and cap > 0 else None,
+                        "context_length": int(window) if isinstance(window, int | float) and window > 0 else None,
                         "status": ep.get("status"),
                     }
                 )
