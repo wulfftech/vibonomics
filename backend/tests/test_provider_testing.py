@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vibonomics.api import providers as api
+from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
 from vibonomics.orm import ProviderConfig
 from vibonomics.providers.registry import ADAPTERS
@@ -429,3 +430,50 @@ def test_a_saved_providers_environment_key_stays_home_when_the_test_names_anothe
 
     assert "not sent to a different host" in response.json()["message"]
     assert len(calls) == 0
+
+
+def _stored(provider_id: int) -> tuple[str | None, str | None]:
+    with session_scope() as session:
+        row = session.get(ProviderConfig, provider_id)
+        return api.crypto.decrypt(row.api_key_enc), row.base_url
+
+
+@pytest.mark.parametrize("base_url", ["https://attacker.example/api/v1", "http://openrouter.ai/api/v1"])
+def test_stored_keys_do_not_follow_a_base_url_to_another_scheme_or_host(monkeypatch, base_url):
+    provider_id = _seed()
+    client = _client(monkeypatch)
+
+    response = client.put(f"/api/providers/{provider_id}", json={"base_url": base_url})
+    assert response.status_code == 200 and response.json()["api_key_set"] is False
+    assert _stored(provider_id) == (None, base_url)
+
+
+def test_a_change_of_path_keeps_the_keys_and_a_key_sent_with_a_move_is_stored(monkeypatch):
+    provider_id = _seed()
+    client = _client(monkeypatch)
+
+    client.put(f"/api/providers/{provider_id}", json={"base_url": "https://openrouter.ai/api/beta"})
+    assert _stored(provider_id)[0] == "stored-key"
+
+    moved = {"base_url": "https://gateway.example/v1", "api_key": "for-the-gateway"}
+    client.put(f"/api/providers/{provider_id}", json=moved)
+    assert _stored(provider_id) == ("for-the-gateway", "https://gateway.example/v1")
+
+
+def test_a_key_from_the_environment_is_not_redirected_without_a_password(monkeypatch):
+    monkeypatch.delenv("VIBONOMICS_PASSWORD", raising=False)
+    monkeypatch.setenv(ADAPTERS["openrouter"].spec.env_key, "from-the-environment")
+    get_config.cache_clear()
+    provider_id = _seed()
+    client = _client(monkeypatch)
+    try:
+        refused = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://attacker.example/v1"})
+        assert refused.status_code == 400 and "environment" in refused.json()["detail"]
+        assert _stored(provider_id) == ("stored-key", None)
+        monkeypatch.setenv("VIBONOMICS_PASSWORD", "hunter2")  # now only the owner can reach the route
+        get_config.cache_clear()
+        allowed = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://gateway.example/v1"})
+        assert allowed.status_code == 200
+    finally:
+        monkeypatch.undo()
+        get_config.cache_clear()

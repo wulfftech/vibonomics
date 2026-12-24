@@ -22,7 +22,7 @@ from ..provider_service import env_locked, resolve, resolve_draft
 from ..providers.base import FetchContext, ResolvedProvider
 from ..providers.registry import all_specs, get_adapter_class
 from ..settings_store import load_settings
-from .auth import is_authenticated
+from .auth import auth_enabled, is_authenticated
 
 router = APIRouter(prefix="/api/providers", tags=["providers"])
 
@@ -257,11 +257,36 @@ def create_provider(body: ProviderIn, session: Session = Depends(get_session)) -
     return _provider_out(p, session)
 
 
+ENV_KEY_MOVE = (
+    "This provider's key comes from the environment and would be sent to that host. Set a password on this instance "
+    "(VIBONOMICS_PASSWORD) to make this change."
+)
+
+
+def _forget_keys_on_a_move(p: ProviderConfig, base_url: str) -> None:
+    """Drop the stored keys when the base URL moves to another scheme or host.
+
+    A refresh sends them to whatever the row names, so without this anything that can reach the API could name a host
+    of its own and be sent them. A key from the environment cannot be dropped: with no password to say who is asking,
+    the move is refused instead, unless it goes back to the provider's own host.
+    """
+    cls = get_adapter_class(p.type)
+    default = cls.spec.default_base_url if cls else ""
+    moved_to = _origin(base_url.strip(), default)
+    if moved_to == _origin(p.base_url, default):
+        return
+    if not auth_enabled() and moved_to != _origin(None, default) and any(env_locked(p.type)):
+        raise HTTPException(400, ENV_KEY_MOVE)
+    p.api_key_enc = p.mgmt_key_enc = p.extra_key_enc = None
+
+
 @router.put("/{provider_id}", response_model=ProviderOut)
 def update_provider(provider_id: int, body: ProviderUpdate, session: Session = Depends(get_session)) -> ProviderOut:
     p = session.get(ProviderConfig, provider_id)
     if p is None:
         raise HTTPException(404, "Provider not found")
+    if body.base_url is not None:
+        _forget_keys_on_a_move(p, body.base_url)  # before anything changes, and before the keys sent with it are set
     if body.name is not None:
         p.name = body.name.strip() or p.name
     if body.enabled is not None:
