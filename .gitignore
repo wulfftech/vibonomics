@@ -73,6 +73,14 @@ backend/.cache/
 Thumbs.db
 Desktop.ini
 
-# Local agent settings (shared agent rules live in AGENTS.md)
-.claude/settings.local.json
+# Agent and dev-process docs stay local; this repo is public
+.agents/
+.claude/
+.impeccable/
 .opencode/
+AGENTS.md
+CLAUDE.md
+DESIGN.md
+OUTSTANDING.md
+PRODUCT.md
+TLDR.md

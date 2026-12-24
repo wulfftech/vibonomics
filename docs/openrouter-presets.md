@@ -35,8 +35,8 @@ system prompt, blocklists, template or run messages.
 - **How many models.** 1 to 3, which is as many as OpenRouter lets a preset hold (it answers HTTP 400
   to a fourth). The best is the lead (`model`) and the list, lead first, is `models`:
   OpenRouter's fallbacks, tried in order when one fails. OpenRouter's docs say a preset can hold an array
-  of models without naming the field, so after a write Vibonomics reads the preset back and reports any key
-  OpenRouter did not keep.
+  of models without naming the field, so after a write Vibonomics reports any key missing from OpenRouter's
+  answer.
 - **Which providers.** The cheapest endpoints for that task, up to 10, written to `provider.only` and
   `provider.order`. With several models each takes a turn at its cheapest endpoint, so the first can't use
   every slot, and a provider two models share is listed once. A discounted endpoint wins on price. A model is
@@ -47,8 +47,8 @@ system prompt, blocklists, template or run messages.
 - **Route.** `fallback` (the default) writes no `route` and takes the models in order. `sort` writes
   `route: "sort"` and `provider.sort` (price, throughput or latency; price if you pick none). Both keys are
   Vibonomics's: on `fallback` it takes them off a preset that has them. OpenRouter's docs do not describe
-  `route`, so it may not keep it. After every write Vibonomics reads the preset back and the page names any
-  key OpenRouter dropped, `route` included. A key that was dropped is not sent again on each run.
+  `route`, so it may not keep it. After every write the page names any key missing from OpenRouter's
+  answer, `route` included. A key that was dropped is not sent again on each run.
 - **What it leaves alone.** Everything else in the preset: tools, reasoning, other provider filters, and any
   guardrail you leave unmanaged (next bullet). Each write to OpenRouter is the whole config, so Vibonomics
   reads the preset first and sends back what it found. An edit you make in the OpenRouter UI survives. A new
@@ -109,8 +109,8 @@ system prompt, blocklists, template or run messages.
   schedule. It previews unsaved changes as they
   stand, so you can try settings before keeping them; such a preview is marked, and cannot be applied. **View API call** opens the exact
   request it would send. **Apply** sends that plan, and only that plan: if anything moved since you looked,
-  it refuses and asks you to preview again. After a write it reads the preset back and names any key
-  OpenRouter did not keep. A plan is blocked when OpenRouter returns an older version of the preset than one
+  it refuses and asks you to preview again. After a write it names any key missing from
+  OpenRouter's answer. A plan is blocked when OpenRouter returns an older version of the preset than one
   already known, and a write that is numbered other than the next version says so.
 - **Live check before every write.** The ranking runs on model data from the last refresh, which can be hours
   old. So the preview, and again the apply that writes, read OpenRouter's public listing for each model in the

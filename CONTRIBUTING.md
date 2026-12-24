@@ -10,9 +10,6 @@ rest of the project.
 ## What to read first
 
 - [README.md](README.md) for what the app does and how the pieces fit.
-- [AGENTS.md](AGENTS.md) for the conventions this codebase expects. It is written for automated agents
-  but the rules apply to everyone: where provider secrets live, how pricing pages must degrade, how
-  benchmark sources are licensed, and what must never reach a log or a response.
 - [SECURITY.md](SECURITY.md) if your change touches keys, the sandbox, or authentication.
 
 ## Setting up
@@ -27,7 +24,7 @@ pip install -e ".[dev]"
 python -m vibonomics                 # http://localhost:2289, config in ./config
 ```
 
-Frontend (Node 22 or later):
+Frontend (Node 24, what CI and the image use):
 
 ```sh
 cd frontend
@@ -55,7 +52,9 @@ npm run typecheck && npm run lint && npm test && npm run build
 ```
 
 If you changed a router or a pydantic schema, run `npm run gen:api` and commit the regenerated
-`frontend/src/api/schema.d.ts`. If you changed `backend/vibonomics/orm.py`, add a migration:
+`frontend/src/api/openapi.json` and `schema.d.ts`; CI checks both. If you changed a dependency in
+`backend/pyproject.toml`, regenerate the two lock files with the commands at the top of
+`backend/requirements.txt`: CI and the image install from them. If you changed `backend/vibonomics/orm.py`, add a migration:
 `python -m vibonomics.migrations revision "what changed"`.
 
 ## What a good change looks like

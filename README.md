@@ -41,8 +41,8 @@ For each preset it:
 - **Checks before writing.** Every write is previewed against OpenRouter's live endpoint listing. A
   provider that has gone is an error and nothing is sent; low uptime, a price that moved more than 20%,
   or a model about to expire is a warning.
-- **Leaves the rest alone.** Tools, reasoning settings and anything else in the preset are read back and
-  sent as found. After a write it reads the preset again and names any key OpenRouter didn't keep.
+- **Leaves the rest alone.** Tools, reasoning settings and anything else in the preset are read before a write
+  and sent as found. After a write, any key missing from OpenRouter's answer is named.
 
 Up to 20 presets, each with its own filters and schedule (every 30 minutes or slower). It touches only
 presets named `vibonomics-*` or ones you adopt by hand, after an **Inspect** of their live config; an
@@ -245,8 +245,8 @@ proxy's authentication, or its snapshots get a login redirect.
 
 With `VIBONOMICS_PASSWORD` and `VIBONOMICS_OPEN_READ=1`, anyone who can reach the instance sees models,
 prices, scores and test results. Settings, refreshes, tests, preset preview and apply, and the Claude token
-need the password; visitors see those controls disabled and never see a key or the preset catalogue. The
-API enforces it: any route that isn't a read is refused to visitors unless `api/auth.py` lists it as open.
+need the password; visitors see those controls disabled. They see which presets exist,
+and never a key, a system prompt, a blocklist or the preset catalogue. The API enforces it: any route that isn't a read is refused to visitors unless `api/auth.py` lists it as open.
 If the data itself must stay private, leave open-read off.
 
 ## Development
@@ -263,7 +263,7 @@ python -m pytest -q
 ruff check vibonomics tests && ruff format --check vibonomics tests
 ```
 
-Frontend, Node 22 or later:
+Frontend, Node 24 (what CI and the image use):
 
 ```sh
 cd frontend
@@ -291,8 +291,7 @@ frontend/src/     React 19, Mantine 9
 docker/           Dockerfile and entrypoint
 ```
 
-Known follow-ups and settled questions are in [OUTSTANDING.md](OUTSTANDING.md), each with how it was
-checked. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [SECURITY.md](SECURITY.md) for
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [SECURITY.md](SECURITY.md) for
 reporting a vulnerability and the threat model.
 
 ## Licence
