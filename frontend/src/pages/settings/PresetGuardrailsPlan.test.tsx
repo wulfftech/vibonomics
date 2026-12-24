@@ -21,7 +21,7 @@ function view(over: Partial<PresetPlan> = {}) {
 }
 
 const prompt = (over: Partial<Prompt>): Pick<PresetPlan, 'system_prompt'> => ({
-  system_prompt: { live: null, planned: null, source: 'none', changed: false, ...over },
+  system_prompt: { live: null, live_truncated: false, planned: null, source: 'none', changed: false, ...over },
 });
 
 describe('PresetPlanView guardrails this update writes', () => {

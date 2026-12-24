@@ -74,7 +74,7 @@ describe('GuardrailsCard what it shows', () => {
         plan: plan({
           current_version: 5,
           current_config: { ...LIVE_CONFIG, temperature: 0.9 },
-          system_prompt: { live: 'x'.repeat(1234), planned: 'x'.repeat(1234), source: 'kept', changed: false },
+          system_prompt: { live: 'x'.repeat(1234), live_truncated: false, planned: 'x'.repeat(1234), source: 'kept', changed: false },
         }),
       },
     );

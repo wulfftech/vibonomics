@@ -72,7 +72,7 @@ export function plan(over: Partial<PresetPlan> = {}): PresetPlan {
     passthrough: {},
     managed_keys: ['model', 'models', 'provider.only'],
     guardrails: { set: {}, cleared: [] },
-    system_prompt: { live: null, planned: null, source: 'none', changed: false },
+    system_prompt: { live: null, live_truncated: false, planned: null, source: 'none', changed: false },
     capabilities: [],
     system_backup_at: null,
     validation: [],
@@ -116,6 +116,7 @@ export function inspection(slug: string, over: Partial<PresetInspect> = {}): Pre
     config: { model: 'acme/one', temperature: 0.2, provider: { only: ['deepinfra'], data_collection: 'deny' } },
     has_system_prompt: false,
     system_prompt: null,
+    system_prompt_truncated: false,
     models: ['acme/one'],
     providers: ['deepinfra'],
     versions: [

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vibonomics",
-    "version": "0.1.0"
+    "version": "1.2.1"
   },
   "paths": {
     "/api/system/status": {
@@ -357,7 +357,7 @@
           "presets"
         ],
         "summary": "Preset State",
-        "description": "What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.",
+        "description": "What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.\n\nA visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.",
         "operationId": "preset_state_api_presets_state_get",
         "responses": {
           "200": {
@@ -366,6 +366,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PresetStateOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/{slug}/system-backup": {
+      "get": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Preset System Backup",
+        "description": "The kept copy of a system prompt that a write replaced. For the owner only: a visitor gets 401, even on an\ninstance that is open to read.",
+        "operationId": "preset_system_backup_api_presets__slug__system_backup_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetSystemBackupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3631,7 +3674,7 @@
           "check": {
             "type": "string",
             "title": "Check",
-            "description": "What was checked: listing, provider, pins, health, price, expiry, params, max_tokens, served (whether the preset's own quantization and ignore filters leave the model any endpoint) or free"
+            "description": "What was checked: listing, provider, pins, health, price, expiry, params, max_tokens, served (whether the preset's own quantization and ignore filters leave the model any endpoint), free, key (no management key) or workspace (no known workspace to create the preset in)"
           },
           "model": {
             "anyOf": [
@@ -4002,6 +4045,11 @@
             "title": "System Prompt",
             "description": "The live system prompt, in full up to 20,000 characters; null when the preset has none"
           },
+          "system_prompt_truncated": {
+            "type": "boolean",
+            "title": "System Prompt Truncated",
+            "description": "`system_prompt` is only the first 20,000 characters, so it must not be used as the text to set"
+          },
           "models": {
             "items": {
               "type": "string"
@@ -4073,6 +4121,7 @@
           "config",
           "has_system_prompt",
           "system_prompt",
+          "system_prompt_truncated",
           "models",
           "providers",
           "versions",
@@ -4999,6 +5048,46 @@
         ],
         "title": "PresetSummaryOut"
       },
+      "PresetSystemBackupOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The system prompt the preset held before a write replaced or removed it"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "The preset version that held it"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "version",
+          "saved_at"
+        ],
+        "title": "PresetSystemBackupOut"
+      },
       "PresetSystemPromptOut": {
         "properties": {
           "live": {
@@ -5012,6 +5101,11 @@
             ],
             "title": "Live",
             "description": "The system prompt on the live preset, in full up to 20,000 characters; null when it has none"
+          },
+          "live_truncated": {
+            "type": "boolean",
+            "title": "Live Truncated",
+            "description": "`live` is only the first 20,000 characters, so it must not be used as the text to set"
           },
           "planned": {
             "anyOf": [
@@ -5045,6 +5139,7 @@
         "type": "object",
         "required": [
           "live",
+          "live_truncated",
           "planned",
           "source",
           "changed"
@@ -6335,6 +6430,18 @@
           "settings": {
             "$ref": "#/components/schemas/AppSettings"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision",
+            "description": "The `revision` the change was made from. A change made from an old one is refused with 409"
+          },
           "benchmark_keys": {
             "additionalProperties": {
               "anyOf": [
@@ -6379,6 +6486,18 @@
           "secret_key_from_env": {
             "type": "boolean",
             "title": "Secret Key From Env"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision",
+            "description": "Names these settings; send it back with a change. Null for a visitor, who cannot make one"
           }
         },
         "type": "object",

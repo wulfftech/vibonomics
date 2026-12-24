@@ -196,8 +196,31 @@ export interface paths {
         /**
          * Preset State
          * @description What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.
+         *
+         *     A visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.
          */
         get: operations["preset_state_api_presets_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presets/{slug}/system-backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preset System Backup
+         * @description The kept copy of a system prompt that a write replaced. For the owner only: a visitor gets 401, even on an
+         *     instance that is open to read.
+         */
+        get: operations["preset_system_backup_api_presets__slug__system_backup_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1405,7 +1428,7 @@ export interface components {
             level: "ok" | "warning" | "error";
             /**
              * Check
-             * @description What was checked: listing, provider, pins, health, price, expiry, params, max_tokens, served (whether the preset's own quantization and ignore filters leave the model any endpoint) or free
+             * @description What was checked: listing, provider, pins, health, price, expiry, params, max_tokens, served (whether the preset's own quantization and ignore filters leave the model any endpoint), free, key (no management key) or workspace (no known workspace to create the preset in)
              */
             check: string;
             /**
@@ -1547,6 +1570,11 @@ export interface components {
              * @description The live system prompt, in full up to 20,000 characters; null when the preset has none
              */
             system_prompt: string | null;
+            /**
+             * System Prompt Truncated
+             * @description `system_prompt` is only the first 20,000 characters, so it must not be used as the text to set
+             */
+            system_prompt_truncated: boolean;
             /**
              * Models
              * @description The models the config names, the lead first
@@ -1994,6 +2022,21 @@ export interface components {
             /** Providers */
             providers: string[];
         };
+        /** PresetSystemBackupOut */
+        PresetSystemBackupOut: {
+            /**
+             * Text
+             * @description The system prompt the preset held before a write replaced or removed it
+             */
+            text: string;
+            /**
+             * Version
+             * @description The preset version that held it
+             */
+            version: number | null;
+            /** Saved At */
+            saved_at: string | null;
+        };
         /** PresetSystemPromptOut */
         PresetSystemPromptOut: {
             /**
@@ -2001,6 +2044,11 @@ export interface components {
              * @description The system prompt on the live preset, in full up to 20,000 characters; null when it has none
              */
             live: string | null;
+            /**
+             * Live Truncated
+             * @description `live` is only the first 20,000 characters, so it must not be used as the text to set
+             */
+            live_truncated: boolean;
             /**
              * Planned
              * @description The system prompt the write carries, in full up to 20,000 characters; null sends none
@@ -2453,6 +2501,11 @@ export interface components {
         SettingsIn: {
             settings: components["schemas"]["AppSettings"];
             /**
+             * Revision
+             * @description The `revision` the change was made from. A change made from an old one is refused with 409
+             */
+            revision?: string | null;
+            /**
              * Benchmark Keys
              * @description source id → new key; empty string clears, omitted keeps
              */
@@ -2470,6 +2523,11 @@ export interface components {
             auth_enabled: boolean;
             /** Secret Key From Env */
             secret_key_from_env: boolean;
+            /**
+             * Revision
+             * @description Names these settings; send it back with a change. Null for a visitor, who cannot make one
+             */
+            revision?: string | null;
         };
         /** SnapshotOut */
         SnapshotOut: {
@@ -3467,6 +3525,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PresetStateOut"];
+                };
+            };
+        };
+    };
+    preset_system_backup_api_presets__slug__system_backup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetSystemBackupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

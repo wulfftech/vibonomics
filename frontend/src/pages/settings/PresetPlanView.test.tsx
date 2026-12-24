@@ -56,7 +56,7 @@ function plan(over: Partial<PresetPlan> = {}): PresetPlan {
     passthrough: {},
     managed_keys: ['model', 'models', 'provider.only'],
     guardrails: { set: {}, cleared: [] },
-    system_prompt: { live: null, planned: null, source: 'none', changed: false },
+    system_prompt: { live: null, live_truncated: false, planned: null, source: 'none', changed: false },
     capabilities: [],
     system_backup_at: null,
     validation: [],
