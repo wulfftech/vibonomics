@@ -36,7 +36,9 @@ import json
 import logging
 import math
 import re
-from collections.abc import Collection, Iterable, Sequence
+import threading
+from collections.abc import Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -86,6 +88,15 @@ NO_WORKSPACE = (
     "Refresh the balances, then preview again."
 )
 _lock = asyncio.Lock()
+# One writer of the state record at a time. Each change reads the whole record and writes it back, from the event loop
+# and from worker threads, so without this one of two made together is lost.
+_state_lock = threading.Lock()
+
+
+@contextmanager
+def _changing_state() -> Iterator[Session]:
+    with _state_lock, session_scope() as s:  # the lock is held until the change is committed
+        yield s
 
 
 class PresetNotConfigured(Exception):
@@ -1044,7 +1055,7 @@ def _store_state(session: Session, state: dict[str, Any]) -> None:
 def _update_state(
     patch: dict[str, Any], own: str | None = None, owner: dict[str, Any] | None = None, keep_owner: bool = False
 ) -> None:
-    with session_scope() as s:
+    with _changing_state() as s:
         state = _load_state(s)
         _merge_state(state, patch, own, owner, keep_owner)
         _store_state(s, state)
@@ -1292,7 +1303,7 @@ def remember_workspace(api_key: str | None, workspace: Any) -> None:
     if not api_key or not isinstance(workspace, str) or not _UUID.match(workspace):
         return
     fingerprint = owner_fingerprint(OpenRouterAdapter.spec.default_base_url.rstrip("/"), api_key)
-    with session_scope() as s:
+    with _changing_state() as s:
         state = _load_state(s)
         if (state.get("workspaces") or {}).get(fingerprint) == workspace:
             return
@@ -2091,7 +2102,7 @@ async def _settle(
     patch: dict[str, Any] = {"applied": {slug: applied}, "pins": {slug: plan.pinned or []}}
     if plan.reviewed:
         patch["reviewed"] = {slug: plan.reviewed}
-    await asyncio.to_thread(_update_state, patch, slug, owner)
+    await asyncio.to_thread(_claim_write, patch, slug, owner, is_adopted(inputs.state, slug))
     await asyncio.to_thread(_record_run, slug, "applied", _with_warnings(message, plan, trigger), trigger)
     return Applied(version=version, unsaved=unsaved, message=message)
 
@@ -2106,6 +2117,16 @@ async def _refuse_overwrite(plan: Plan, version: Any, trigger: str) -> None:
     )
     await asyncio.to_thread(_record_run, plan.slug, "failed", message, trigger)
     raise PresetWriteError(message)
+
+
+def _claim_write(patch: dict[str, Any], slug: str, owner: dict[str, Any], adopted: bool) -> None:
+    """Record a write as ours, unless the preset was adopted when it was planned and has been released since."""
+    with _changing_state() as s:
+        state = _load_state(s)
+        if adopted and not is_adopted(state, slug):
+            return
+        _merge_state(state, patch, slug, owner)
+        _store_state(s, state)
 
 
 def _claim_create(plan: Plan, version: Any) -> None:
@@ -2403,7 +2424,7 @@ async def inspect(slug: str) -> Inspection:
 
 def _record_adoption(slug: str, fingerprint: str, remote: Remote) -> PresetSettings:
     """In one transaction: note the adoption in the state, and add the preset to the list, switched off."""
-    with session_scope() as s:
+    with _changing_state() as s:
         settings = load_settings(s)
         state = _load_state(s)
         # Looked at again here, under the transaction: the checks before it were made on a read a moment ago.
@@ -2448,7 +2469,7 @@ def release_adopted(kept: Iterable[str]) -> list[str]:
     Nothing is changed on OpenRouter. The preset is simply no longer Vibonomics's to write, until it is adopted again.
     """
     keep = set(kept)
-    with session_scope() as s:
+    with _changing_state() as s:
         state = _load_state(s)
         gone = [
             slug

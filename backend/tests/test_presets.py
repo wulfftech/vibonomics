@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -3163,6 +3165,55 @@ async def test_a_preset_switched_off_while_it_was_being_planned_is_not_written(c
         post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
         await engine.sync(SLUG, "schedule")
         assert post.call_count == 0
+
+
+def test_a_release_and_a_run_record_made_together_both_stick(client, monkeypatch):
+    from vibonomics import presets as engine
+
+    _adopt_hand_made(client)
+    load = engine._load_state
+    both = threading.Barrier(2, timeout=0.5)
+
+    def slow(session: Any) -> dict[str, Any]:
+        state = load(session)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait()  # holds the first reader until a second has read too, if one is let in
+        return state
+
+    monkeypatch.setattr(engine, "_load_state", slow)
+    threads = [
+        threading.Thread(target=engine.release_adopted, args=([SLUG],)),
+        threading.Thread(target=engine._record_run, args=(SLUG, "unchanged", "fine", "schedule")),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    state = _state()
+    assert HAND not in state["owned"] and state["last"][SLUG]["message"] == "fine"
+
+
+@pytest.mark.asyncio
+async def test_a_preset_released_while_it_was_being_written_is_not_claimed_again(client):
+    from vibonomics import presets as engine
+
+    _adopt_hand_made(client)
+    _items(_item(), _adopted_item(enabled=True, auto_apply=True))
+
+    def released(request: httpx.Request) -> httpx.Response:
+        engine.release_adopted([SLUG])  # the owner takes it out of the list while the write is out
+        sent = json.loads(request.content)
+        sent.pop("messages", None)
+        return httpx.Response(200, json=_preset(HAND, sent, version=4))
+
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, HAND, HAND_CONFIG, version=3)
+        post = _hand_keeps_prompts(router).mock(side_effect=released)
+        await engine.sync(HAND, "schedule")
+        assert post.call_count == 1
+    state = _state()
+    assert HAND not in state["owned"] and HAND not in state["owners"]
+    assert state["last"][HAND]["status"] == "applied"
 
 
 def test_a_live_price_above_the_cost_limit_blocks_the_write(client):
