@@ -4970,3 +4970,24 @@ def test_a_listed_model_whose_provider_data_went_missing_holds_the_preset_under_
         _remote(router, SLUG, live, version=3)
         plan = _plan(client)
     assert plan["action"] == "blocked" and "acme/best" in plan["reason"]
+
+
+# ---- one provider order for every model ---------------------------------------------------------------------
+
+
+def test_a_shared_provider_that_charges_another_model_more_than_its_own_pick_is_warned_about(client):
+    _give_endpoints("acme/best", [("shared/fp8", 0.1, 0.4)])
+    _give_endpoints("acme/steady", [("shared/fp8", 1.0, 4.0), ("steady-only/fp8", 0.105, 0.42)])
+    _settings(max_models=2, max_providers=4)
+    plan = _plan_missing(client)
+    assert plan["config"]["provider"]["order"][0] == "shared/fp8"
+    (warning,) = [w for w in plan["warnings"] if "tried first" in w]
+    assert "shared/fp8" in warning and "acme/steady" in warning and "steady-only/fp8" in warning
+    assert "$0.680" in warning and "$0.071" in warning
+
+
+def test_models_whose_own_providers_come_first_are_not_warned_about(client):
+    _give_endpoints("acme/best", [("best-only/fp8", 0.1, 0.4)])
+    _give_endpoints("acme/steady", [("steady-only/fp8", 0.105, 0.42)])
+    _settings(max_models=2)
+    assert not [w for w in _plan_missing(client)["warnings"] if "tried first" in w]

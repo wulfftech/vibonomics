@@ -1349,6 +1349,30 @@ async def list_presets(base: str, key: str, owned: list[str]) -> list[dict[str, 
     return sorted(found, key=lambda r: r["updated_at"] or "", reverse=True)
 
 
+def _order_costs(
+    picks: list[Candidate], per_pick: list[tuple[str, list[dict[str, Any]]]], order: list[str], task: Task
+) -> list[str]:
+    """Where the one provider order every model shares sends a model somewhere dearer than its own pick.
+
+    OpenRouter tries the listed providers in order, a fallback model's requests included, so a provider picked for one
+    model is tried for every other it serves, at whatever it charges that one.
+    """
+    out = []
+    for c, (model_id, pinned) in zip(picks, per_pick, strict=True):
+        if not pinned:
+            continue
+        rows = {ep["tag"]: ep for ep in _priced(c.endpoints)}
+        first = next((tag for tag in order if tag in rows), None)
+        cost = _endpoint_cost(rows[first], task) if first is not None else None
+        own = pinned[0]
+        if cost is not None and cost > own["task_cost"] * 1.01:
+            out.append(
+                f"{first} is tried first for {model_id} and costs ${cost:.3f} a task there, against "
+                f"${own['task_cost']:.3f} on {own['tag']}: every listed model shares one provider order."
+            )
+    return out
+
+
 def _named(models: list[str]) -> str:
     """Model ids for a warning: the first five, and how many more."""
     return ", ".join(models[:5]) + (f" and {len(models) - 5} more" if len(models) > 5 else "")
@@ -1656,6 +1680,7 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         )
     else:
         plan.providers = merge_endpoints(per_pick, cfg.max_providers)
+        plan.warnings.extend(_order_costs(plan.picks, per_pick, [p["tag"] for p in plan.providers], inputs.task))
         if len(plan.providers) > cfg.max_providers:
             plan.warnings.append(
                 f"Each of the {len(plan.picks)} models keeps a provider of its own, so the preset lists "
