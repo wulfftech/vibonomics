@@ -3110,6 +3110,26 @@ def test_unhealthy_providers_and_drifted_prices_warn_and_the_write_goes_ahead(cl
     assert response.status_code == 200 and response.json()["applied"] is True
 
 
+@pytest.mark.asyncio
+async def test_a_new_preset_is_ours_even_when_nothing_after_the_create_answer_gets_to_run(client, monkeypatch):
+    from vibonomics import presets as engine
+
+    async def stopped(*args: Any) -> None:
+        raise RuntimeError("the app stopped here")
+
+    monkeypatch.setattr(engine, "_identity", stopped)
+    _settings(auto_apply=True)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        await engine.sync(SLUG, "schedule")
+    state = _state()
+    assert state["owned"] == [SLUG] and state["owners"][SLUG]["version_at_create"] == 1
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, LIVE_DESIRED, version=1)
+        assert _plan(client)["action"] != "blocked"
+
+
 def test_a_live_price_above_the_cost_limit_blocks_the_write(client):
     _items(_item(max_task_cost=0.10))  # every stored endpoint of acme/best is under it
     rows = [_live_ep(tag, 0.5, 2.0) for tag in ("novita/fp4", "deepinfra/fp8", "wafer/bf16")]

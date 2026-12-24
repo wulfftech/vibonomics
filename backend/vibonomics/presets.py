@@ -2108,6 +2108,18 @@ async def _refuse_overwrite(plan: Plan, version: Any, trigger: str) -> None:
     raise PresetWriteError(message)
 
 
+def _claim_create(plan: Plan, version: Any) -> None:
+    """Record a new preset as ours as soon as OpenRouter has answered: the reads that follow may never finish.
+
+    No id or creation time yet, since the answer may word them another way than a read does.
+    """
+    assert plan.config is not None
+    applied = {"slug": plan.slug, "model_id": plan.config.get("model"), "version": version}
+    applied["at"] = datetime.now(UTC).isoformat()
+    owner = _owner_record(plan.fingerprint or "", version, None, None)
+    _update_state({"applied": {plan.slug: applied}}, plan.slug, owner)
+
+
 async def _stored_prompt(inputs: Inputs, slug: str) -> Any:
     """The system prompt the live version holds, by a plain read, for a write whose answer did not carry it."""
     assert inputs.api_key is not None
@@ -2283,6 +2295,7 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
         await _refuse_overwrite(plan, version, trigger)
         ident = _stable_id(data)
         if plan.action == "create":
+            await asyncio.to_thread(_claim_create, plan, version)
             ident = await _identity(inputs, cfg.slug, ident)
         return plan, await _settle(plan, inputs, trigger, version, stored, *ident, stored_prompt=stored_prompt)
 
