@@ -66,6 +66,27 @@ def downgrade() -> None:
     pass
 '''
 
+HALF_DONE = '''"""Change the schema, and only then do what the foreign key check refuses."""
+
+import sqlalchemy as sa
+from alembic import op
+
+revision = "aaaa00000003"
+down_revision = "__HEAD__"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table("leftover", sa.Column("id", sa.Integer, primary_key=True))
+    op.add_column("provider_configs", sa.Column("leftover", sa.Integer, nullable=True))
+    op.execute("DELETE FROM provider_configs WHERE id = 1")
+
+
+def downgrade() -> None:
+    pass
+'''
+
 
 @pytest.fixture
 def engine(tmp_path: Path):
@@ -192,6 +213,25 @@ def test_a_migration_that_orphans_rows_fails_loudly_and_is_rolled_back(engine, t
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == real_head
     assert _counts(engine) == before
+    assert _foreign_keys_on(engine)
+
+
+def test_a_failed_migration_leaves_no_table_or_column_behind(engine, tmp_path, monkeypatch):
+    migrations.upgrade_to_head(engine)
+    _populate(engine)
+
+    def schema() -> list:
+        with engine.connect() as conn:
+            return conn.exec_driver_sql("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
+
+    before, rows = schema(), _counts(engine)
+    _with_revision(tmp_path, monkeypatch, HALF_DONE)
+
+    with pytest.raises(RuntimeError, match="rolled back"):
+        migrations.upgrade_to_head(engine)
+
+    assert schema() == before
+    assert _counts(engine) == rows
     assert _foreign_keys_on(engine)
 
 

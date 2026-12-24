@@ -49,6 +49,18 @@ def _foreign_keys_off(engine: Engine) -> Iterator[Connection]:
             connection.commit()
 
 
+@contextmanager
+def _transaction(connection: Connection) -> Iterator[None]:
+    """A transaction that covers the migration's DDL too, so that a failure undoes all of it.
+
+    Python's sqlite3 opens one only before an INSERT, UPDATE or DELETE. Without the explicit ``BEGIN``, each ``CREATE``
+    or ``ALTER`` before that is committed on its own and stays behind when the migration fails.
+    """
+    with connection.begin():
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        yield
+
+
 def _revision(connection: Connection) -> str | None:
     return MigrationContext.configure(connection).get_current_revision()
 
@@ -74,7 +86,7 @@ def _upgrade(connection: Connection, cfg: Config) -> None:
 
 def upgrade_to_head(engine: Engine) -> None:
     cfg = _alembic_config()
-    with _foreign_keys_off(engine) as connection, connection.begin():
+    with _foreign_keys_off(engine) as connection, _transaction(connection):
         cfg.attributes["connection"] = connection
         _upgrade(connection, cfg)
 
@@ -84,7 +96,7 @@ def _main(argv: list[str]) -> None:
 
     if len(argv) >= 2 and argv[0] == "revision":
         cfg = _alembic_config()
-        with _foreign_keys_off(get_engine()) as connection, connection.begin():
+        with _foreign_keys_off(get_engine()) as connection, _transaction(connection):
             cfg.attributes["connection"] = connection
             _upgrade(connection, cfg)
             command.revision(cfg, message=argv[1], autogenerate=True)
