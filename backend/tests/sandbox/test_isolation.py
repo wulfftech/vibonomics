@@ -23,6 +23,8 @@ from vibonomics.settings_store import AppSettings
 
 # -- the sidecar on a Unix socket ------------------------------------------------------------
 
+needs_unix_sockets = pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="Python has no Unix sockets here")
+
 
 @pytest.fixture
 def socket_sidecar(monkeypatch):
@@ -41,6 +43,7 @@ def socket_sidecar(monkeypatch):
     thread.join(timeout=5)
 
 
+@needs_unix_sockets
 def test_code_runs_through_the_socket(socket_sidecar, monkeypatch):
     monkeypatch.setenv("VIBONOMICS_SANDBOX_URL", f"unix://{socket_sidecar}")
     get_config.cache_clear()
@@ -54,10 +57,12 @@ def test_code_runs_through_the_socket(socket_sidecar, monkeypatch):
     assert (result.exit_code, result.stdout.strip()) == (0, "hi")
 
 
+@needs_unix_sockets
 def test_healthcheck_uses_the_socket(socket_sidecar):
     assert server.check() == 0
 
 
+@needs_unix_sockets
 def test_healthcheck_fails_without_a_sidecar(monkeypatch):
     monkeypatch.setenv("VIBONOMICS_SANDBOX_SOCKET", str(Path(tempfile.mkdtemp()) / "missing.sock"))
     assert server.check() == 1
