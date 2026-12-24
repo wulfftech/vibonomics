@@ -38,7 +38,7 @@ import math
 import re
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -983,7 +983,7 @@ def owner_fingerprint(base_url: str, api_key: str) -> str:
 
 
 # Kept per slug, so a write to one preset leaves what another's record says alone.
-_PER_SLUG = ("owners", "pins", "applied", "last", "reviewed", "system_backups")
+_PER_SLUG = ("owners", "pins", "applied", "last", "reviewed", "seen", "system_backups")
 BACKUP_MAX_CHARS = 20_000
 
 
@@ -1092,6 +1092,45 @@ def ownership(state: dict[str, Any], slug: str, fingerprint: str, remote: Remote
     ):
         return "replaced"
     return "ours"
+
+
+# How long after a write a preset that reads as missing is taken for a stale read, not for one deleted since.
+STALE_WINDOW = timedelta(minutes=10)
+
+
+def _stale_read(state: dict[str, Any], slug: str, remote: Remote | None) -> str | None:
+    """Why ``remote`` cannot be the preset as it stands now, when it is older than what is already known of it.
+
+    OpenRouter often serves the version before the newest for a few minutes after a write. Planning from that would
+    send the old keys back over the new ones.
+    """
+    applied = (state.get("applied") or {}).get(slug) or {}
+    if remote is None:
+        try:
+            age = datetime.now(UTC) - datetime.fromisoformat(applied.get("at") or "")
+        except (TypeError, ValueError):
+            return None
+        if age >= STALE_WINDOW:
+            return None
+        return (
+            f"OpenRouter does not list {slug}, which was written a few minutes ago, so nothing is written. Try again "
+            "in a few minutes."
+        )
+    known = [applied.get("version"), (state.get("seen") or {}).get(slug), *(v.get("version") for v in remote.versions)]
+    newest = max((v for v in known if isinstance(v, int)), default=None)
+    if not isinstance(remote.version, int) or newest is None or remote.version >= newest:
+        return None
+    return (
+        f"OpenRouter returned version {remote.version} of {slug}, but version {newest} exists, so nothing is written. "
+        "Try again in a few minutes; if you rolled it back, save it once on OpenRouter."
+    )
+
+
+def _next_version(plan: Plan) -> int | None:
+    """The number the version this plan writes should get."""
+    if plan.current is None:
+        return 1
+    return plan.current.version + 1 if isinstance(plan.current.version, int) else None
 
 
 def _owner_record(
@@ -1481,6 +1520,8 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             log.info("Preset %s was recorded as ours before accounts were tracked; adopting it for this key", cfg.slug)
             record = _owner_record(plan.fingerprint, None, remote.preset_id, remote.created_at)
             await asyncio.to_thread(_update_state, {}, cfg.slug, record, True)
+    if stale := _stale_read(inputs.state, cfg.slug, remote):
+        return _blocked(plan, stale)
     if not inputs.candidates:
         return _blocked(
             plan,
@@ -1982,6 +2023,11 @@ async def _settle(
     message = f"{verb} {slug} as version {version}: {plan.reason}"
     if read_back:
         message += " OpenRouter's answer did not arrive, so this was read back from the preset."
+    if isinstance(version, int) and (due := _next_version(plan)) is not None and version != due:
+        message += (
+            f" OpenRouter numbered it version {version}, not {due}: the preset may have been edited since it was read. "
+            "Check its versions on OpenRouter for lost changes."
+        )
     if unsaved:
         message += f" OpenRouter did not keep: {', '.join(unsaved)}."
     if unverified:
@@ -2088,6 +2134,9 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
         if not cfg.enabled:
             raise PresetDisabled("Turn on 'Let Vibonomics write the preset' first.")
         plan = await make_plan(slug, inputs)
+        seen = plan.current.version if plan.current is not None else None
+        if isinstance(seen, int) and is_owned(inputs.state, cfg.slug) and plan.action != "blocked":
+            await asyncio.to_thread(_update_state, {"seen": {cfg.slug: seen}})
         if digest is not None and plan.digest != digest:
             raise PlanChanged("The plan changed since you looked at it. Preview it again.")
         if is_adopted(inputs.state, cfg.slug) and plan.current is not None and plan.current.readable:

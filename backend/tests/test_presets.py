@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -3792,7 +3793,7 @@ def test_a_write_whose_answer_leaves_the_prompt_out_is_checked_with_a_read(clien
         _PromptAccount(router, LIVE_DESIRED, "Be brief.", answer_prompt=False)
         assert _apply(client, _plan(client)).json()["unsaved"] == []
     with respx.mock(assert_all_called=False) as router:
-        _PromptAccount(router, LIVE_DESIRED, "Be brief.", answer_prompt=False, dropping=True)
+        _PromptAccount(router, LIVE_DESIRED, "Be brief.", version=3, answer_prompt=False, dropping=True)
         assert _apply(client, _plan(client)).json()["unsaved"] == ["system_prompt"]
 
 
@@ -3895,14 +3896,14 @@ async def test_a_scheduled_run_resends_the_prompt_of_an_adopted_preset_and_stops
         assert json.loads(post.calls[0].request.content)["messages"][0] == {"role": "system", "content": "Be brief."}
     # someone rewrites the prompt in the OpenRouter UI: it is part of what the owner agreed to hand over
     with respx.mock(assert_all_called=False) as router:
-        _remote(router, HAND, HAND_CONFIG, version=5, system_prompt="Be rude.")
+        _remote(router, HAND, HAND_CONFIG, version=10, system_prompt="Be rude.")
         post = _hand_keeps_prompts(router)
         await engine.sync(HAND, "schedule")
         assert post.call_count == 0
     assert _state()["last"][HAND]["status"] == "blocked"
     # and a manual apply, after the plan showed it, accepts the new text and the timer goes on
     with respx.mock(assert_all_called=False) as router:
-        _remote(router, HAND, HAND_CONFIG, version=5, system_prompt="Be rude.")
+        _remote(router, HAND, HAND_CONFIG, version=10, system_prompt="Be rude.")
         post = _hand_keeps_prompts(router)
         assert _apply(client, _plan(client, HAND), HAND).status_code == 200
         assert json.loads(post.calls[0].request.content)["messages"][0]["content"] == "Be rude."
@@ -4991,3 +4992,79 @@ def test_models_whose_own_providers_come_first_are_not_warned_about(client):
     _give_endpoints("acme/steady", [("steady-only/fp8", 0.105, 0.42)])
     _settings(max_models=2)
     assert not [w for w in _plan_missing(client)["warnings"] if "tried first" in w]
+
+
+# ---- a read that is older than what is already known ------------------------------------------------------------
+
+
+def _last_wrote(version: int, at: str | None = None) -> None:
+    """Record ``version`` as the last one Vibonomics wrote."""
+    applied = {"slug": SLUG, "version": version, "at": at or datetime.now(UTC).isoformat(), "unsaved": []}
+    _own_as(KEY)
+    with session_scope() as session:
+        session.merge(Setting(key=STATE_KEY, value={**_state(), "applied": {SLUG: applied}}))
+
+
+def test_a_read_older_than_the_last_write_is_not_written_back(client):
+    _last_wrote(3)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, {"model": "acme/old"}, version=2)
+        post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        plan = _plan(client)
+        assert plan["action"] == "blocked" and plan["request"] is None
+        assert "version 2" in plan["reason"] and "version 3" in plan["reason"]
+        assert _apply(client, "0" * 16).status_code == 409
+        assert post.call_count == 0
+
+
+def test_a_live_version_older_than_the_history_beside_it_is_stale(client):
+    _own_as(KEY)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, {"model": "acme/old"}, version=2)
+        history = [{"version": v, "config": {"model": "acme/old"}} for v in (1, 2, 3)]
+        router.get(f"{BASE}/presets/{SLUG}/versions").mock(return_value=httpx.Response(200, json={"data": history}))
+        plan = _plan(client)
+    assert plan["action"] == "blocked" and "version 3" in plan["reason"]
+
+
+def test_a_read_older_than_one_an_earlier_run_saw_is_not_written_back(client):
+    _own_as(KEY)
+    _settings(auto_apply=True)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, LIVE_DESIRED, version=5)  # edited on OpenRouter, and this run finds nothing to do
+        assert _apply(client, _plan(client)).json()["applied"] is False
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, {"model": "acme/old"}, version=4)
+        assert _plan(client)["action"] == "blocked"
+
+
+def test_a_preset_that_reads_as_missing_right_after_a_write_is_not_created_again(client):
+    _last_wrote(1)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert plan["action"] == "blocked" and plan["request"] is None
+
+
+def test_a_preset_that_has_been_gone_for_a_while_is_created_again(client):
+    _last_wrote(1, at=(datetime.now(UTC) - timedelta(hours=2)).isoformat())
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        assert _plan(client)["action"] == "create"
+
+
+def test_a_write_numbered_other_than_the_next_version_is_reported(client):
+    _own_as(KEY)
+
+    def later(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)
+        sent.pop("messages", None)
+        return httpx.Response(200, json=_preset(SLUG, sent, version=7))
+
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, {"model": "acme/old"}, version=4)
+        router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=later)
+        body = _apply(client, _plan(client)).json()
+    assert body["applied"] is True
+    assert "version 7, not 5" in body["message"]
+    assert "version 7, not 5" in _slug_state(client)["last_message"]
