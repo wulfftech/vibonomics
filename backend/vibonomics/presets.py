@@ -59,6 +59,7 @@ from .providers.openrouter import OpenRouterAdapter
 from .scoring import compute_scores, own_test_scores, score_key
 from .settings_store import (
     DEFAULT_PROFILES,
+    GUARDRAIL_PROMPT_MAX,
     PRESET_MAX_ITEMS,
     AppSettings,
     PresetGuardrails,
@@ -700,6 +701,23 @@ def _norm_prompt(value: str | None) -> str | None:
     to trim it, and a version made for that alone would be one nobody asked for."""
     text = (value or "").strip() if isinstance(value, str) else ""
     return text or None
+
+
+CUT_PROMPT = (
+    f"The system prompt set here is the live one cut at {GUARDRAIL_PROMPT_MAX:,} characters, so writing it would lose "
+    "the rest. Shorten the prompt on OpenRouter first, or set a different one."
+)
+
+
+def _is_cut_copy(prompt: str | None, live: str | None) -> bool:
+    """Whether ``prompt`` is no more than a live prompt too long to be shown whole, cut where the screen cuts it.
+
+    A form turns CRLF into LF, so line endings are not compared.
+    """
+    if not prompt or not live or len(live) <= GUARDRAIL_PROMPT_MAX:
+        return False
+    cut = live[:GUARDRAIL_PROMPT_MAX].replace("\r\n", "\n")
+    return _norm_prompt(prompt.replace("\r\n", "\n")) == _norm_prompt(cut)
 
 
 def prompts_differ(a: str | None, b: str | None) -> bool:
@@ -1572,6 +1590,8 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             await asyncio.to_thread(_update_state, {}, cfg.slug, record, True)
     if stale := _stale_read(inputs.state, cfg.slug, remote):
         return _blocked(plan, stale)
+    if plan.prompt_source == "managed" and _is_cut_copy(plan.prompt, plan.live_prompt):
+        return _blocked(plan, CUT_PROMPT)
     if not inputs.candidates:
         return _blocked(
             plan,

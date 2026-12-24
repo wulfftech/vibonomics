@@ -104,6 +104,9 @@ class PresetSystemPromptOut(BaseModel):
     live: str | None = Field(
         description="The system prompt on the live preset, in full up to 20,000 characters; null when it has none"
     )
+    live_truncated: bool = Field(
+        description="`live` is only the first 20,000 characters, so it must not be used as the text to set"
+    )
     planned: str | None = Field(
         description="The system prompt the write carries, in full up to 20,000 characters; null sends none"
     )
@@ -251,6 +254,9 @@ class PresetInspectOut(BaseModel):
     system_prompt: str | None = Field(
         description="The live system prompt, in full up to 20,000 characters; null when the preset has none"
     )
+    system_prompt_truncated: bool = Field(
+        description="`system_prompt` is only the first 20,000 characters, so it must not be used as the text to set"
+    )
     models: list[str] = Field(description="The models the config names, the lead first")
     providers: list[str] = Field(description="The providers the config restricts it to (`provider.only`)")
     versions: list[PresetVersionOut]
@@ -291,6 +297,10 @@ def _candidate(c: Candidate) -> PresetCandidateOut:
 def _capped(text: str | None) -> str | None:
     """A system prompt for the screen: whole up to what the owner may set, cut there when a live one is longer."""
     return text[: settings_store.GUARDRAIL_PROMPT_MAX] if text else None
+
+
+def _is_capped(text: str | None) -> bool:
+    return text is not None and len(text) > settings_store.GUARDRAIL_PROMPT_MAX
 
 
 def _when(raw: object) -> datetime | None:
@@ -359,6 +369,7 @@ def _plan_out(plan: Plan) -> PresetPlanOut:
         guardrails=PresetGuardrailsOut(set=cfg.guardrails.set_values(), cleared=list(cfg.guardrails.clear)),
         system_prompt=PresetSystemPromptOut(
             live=_capped(plan.live_prompt),
+            live_truncated=_is_capped(plan.live_prompt),
             planned=_capped(plan.prompt),
             source=plan.prompt_source,  # type: ignore[arg-type]
             changed=presets.prompts_differ(plan.live_prompt, plan.prompt),
@@ -459,6 +470,7 @@ async def preset_inspect(body: PresetInspectIn) -> PresetInspectOut:
         config=remote.config,
         has_system_prompt=bool(remote.system_prompt),
         system_prompt=_capped(remote.system_prompt),
+        system_prompt_truncated=_is_capped(remote.system_prompt),
         models=presets.current_models(remote.config),
         providers=[p for p in provider.get("only") or [] if isinstance(p, str)],
         versions=[PresetVersionOut(**v) for v in remote.versions],

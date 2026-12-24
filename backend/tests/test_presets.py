@@ -4634,7 +4634,13 @@ def test_a_plan_for_a_preset_with_no_guardrails_has_none_to_show(client):
         plan = _plan(client)
     assert plan["guardrails"] == {"set": {}, "cleared": []}
     assert plan["capabilities"] == [] and plan["system_backup_at"] is None
-    assert plan["system_prompt"] == {"live": None, "planned": None, "source": "none", "changed": False}
+    assert plan["system_prompt"] == {
+        "live": None,
+        "live_truncated": False,
+        "planned": None,
+        "source": "none",
+        "changed": False,
+    }
 
 
 @pytest.mark.parametrize(
@@ -4657,7 +4663,8 @@ def test_the_plan_shows_the_live_prompt_the_planned_one_where_it_comes_from_and_
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, LIVE_DESIRED, version=2, system_prompt=live)
         plan = _plan(client)
-    assert plan["system_prompt"] == {"live": live, "planned": planned, "source": source, "changed": changed}
+    shown = {"live": live, "planned": planned, "source": source, "changed": changed}
+    assert plan["system_prompt"] == {**shown, "live_truncated": False}
     assert (plan["action"] == "update") is changed  # the prompt is the only thing that could differ here
     assert any(c["path"] == "system_prompt" for c in plan["changes"]) is changed
     sent = [
@@ -4673,6 +4680,7 @@ def test_a_plan_for_a_preset_that_does_not_exist_yet_shows_the_managed_prompt_it
         plan = _plan(client)
     assert plan["system_prompt"] == {
         "live": None,
+        "live_truncated": False,
         "planned": "Answer in one line.",
         "source": "managed",
         "changed": True,
@@ -4686,6 +4694,7 @@ def test_a_long_live_prompt_is_shown_up_to_twenty_thousand_characters_and_still_
         _remote(router, SLUG, {"model": "acme/best"}, version=2, system_prompt=long)
         plan = _plan(client)
     assert plan["system_prompt"]["live"] == long[:20_000] and plan["system_prompt"]["planned"] == long[:20_000]
+    assert plan["system_prompt"]["live_truncated"] is True
     assert plan["request"]["body"]["messages"][0]["content"] == long  # nothing is lost from what is sent back
 
 
@@ -4802,6 +4811,32 @@ def test_inspect_gives_the_live_system_prompt_in_full_and_nothing_when_there_is_
     with respx.mock(assert_all_called=False) as router:
         _remote(router, HAND, HAND_CONFIG, version=3, system_prompt="z" * 25_000)
         assert len(_inspect(client).json()["system_prompt"]) == 20_000
+
+
+def test_a_cut_system_prompt_is_marked_and_is_not_written_back(client):
+    long = "A line of it.\r\n" * 2_000 + "the end that would be lost"
+    _adopt_hand_made(client, system_prompt=long)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, HAND, HAND_CONFIG, version=3, system_prompt=long)
+        seen = _inspect(client).json()
+        assert seen["system_prompt_truncated"] is True
+        # what the form holds after switching the cut text to Set: the same text, with the form's line endings
+        copied = seen["system_prompt"].replace("\r\n", "\n")
+        _items(_item(), _adopted_item(enabled=True, guardrails={"system_prompt": copied}))
+        post = router.post(f"{BASE}/presets/{HAND}/chat/completions").mock(side_effect=_echo)
+        plan = _plan(client, HAND)
+        assert plan["system_prompt"]["live_truncated"] is True
+        assert plan["action"] == "blocked" and "20,000" in plan["reason"]
+        _apply(client, plan, HAND)
+        assert post.call_count == 0
+        _items(_item(), _adopted_item(enabled=True, guardrails={"system_prompt": "A short one of my own."}))
+        assert _plan(client, HAND)["action"] == "update"
+
+
+def test_a_system_prompt_that_fits_is_not_marked_as_cut(client):
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, HAND, HAND_CONFIG, version=3, system_prompt="z" * 20_000)
+        assert _inspect(client).json()["system_prompt_truncated"] is False
 
 
 # ---- a preset is written under a management key -------------------------------------------------------------------
