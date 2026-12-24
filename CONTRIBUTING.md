@@ -72,7 +72,7 @@ If you changed a router or a pydantic schema, run `npm run gen:api` and commit t
 - **Refreshes are serialised per kind.** `run_job` returns without doing anything when that kind is
   already running, so a set of providers must go in one call (`POST /api/providers/refresh` with
   `provider_ids`). Looping one request per provider looks right and silently refreshes only the first.
-- **Licences are honest.** A new benchmark source needs its real licence and attribution in
+- **Licences are accurate.** A new benchmark source needs its real licence and attribution in
   `SourceSpec`, and data that must stay opt-in stays opt-in.
 
 ## Adding a provider

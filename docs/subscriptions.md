@@ -2,13 +2,12 @@
 
 ## Claude Pro and Max
 
-Pro and Max subscriptions have no dollar balance, which makes "how much have I got left?" harder than it
-sounds. Usage is a rolling 5-hour window and a weekly window, and Claude Code cloud sessions count
-against the same windows; usage credits (optional overage) are the only money-based figure.
+Pro and Max subscriptions have no dollar balance. Usage is a rolling 5-hour window and a weekly window, and
+Claude Code cloud sessions count against the same windows; usage credits (optional overage) are the only money-based figure.
 
 The Models page shows one **Anthropic (Claude)** card for the whole account: the Admin API's
 month-to-date spend, then the subscription's plan windows and session figures when Claude Code is
-posting them. The two used to be separate cards, which read as if the subscription were another vendor.
+posting them.
 
 - **Live windows.** A status line is a Claude Code setting, not a Vibonomics one: Claude Code runs the
   command you configure every time it redraws its footer, with the session's JSON on stdin, and prints

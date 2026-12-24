@@ -148,15 +148,14 @@ where unmatched model names are also reviewed.
 
 ## Cost and value
 
-- **Blended $/1M** weights input and output for the selected profile. The default is agentic coding: 20
-  input tokens per output token, 80% cache hits, 600k input and 20k output per task. Balanced and
-  output-heavy profiles are included, and you can add your own.
-  The formula: (input weight × effective input price + output weight × output price) ÷ (input weight +
-  output weight), where the effective input price mixes in the cache-read price at the cache hit rate.
-- **$/task** uses your measured average when you have run tests, then a benchmark's own cost per task,
-  then the profile's token counts. The column says which.
-- **Value** is composite score per $/task, as a 0-100 index on a log scale. Free models are costed at a
-  stand-in price (default $0.01 per 1M) so "free" alone doesn't top the list.
+| Figure | How it is worked out |
+|---|---|
+| **Blended $/1M** | Weights input and output for the selected profile: (input weight × effective input price + output weight × output price) ÷ (input weight + output weight), where the effective input price mixes in the cache-read price at the cache hit rate. |
+| **$/task** | Your measured average when you have run tests, then a benchmark's own cost per task, then the profile's token counts. The column says which. |
+| **Value** | Composite score per $/task, as a 0-100 index on a log scale. Free models are costed at a stand-in price (default $0.01 per 1M) so "free" alone doesn't top the list. |
+
+The default profile is agentic coding: 20 input tokens per output token, 80% cache hits, 600k input and 20k
+output per task. Balanced and output-heavy profiles are included, and you can add your own.
 
 ![The Models page in dark mode, sorted by score: Claude Opus 5.5, GPT-5.5 Pro and Claude Sonnet 5.5 at the top, with value indexes between 11 and 54](docs/screenshots/models-top-score-dark.png)
 
@@ -187,9 +186,15 @@ Tests make real API calls on the account behind the selected key. Free models co
 costs a few tenths of a cent per task. A model grading other models is as circular as it sounds, so
 wherever a check can decide, a check does. The judge scores code quality and writes the assessment.
 
-3 suites: **Quick** (7 tasks) for triage, **Standard** (14) for a ranking, and **Hard** (11), which hides
-its difficulty in rules only the hidden tests check. Most capable models clear Standard; Hard separates
-them.
+3 suites:
+
+| Suite | Tasks | What it is for |
+|---|---|---|
+| **Quick** | 7 | triage |
+| **Standard** | 14 | a ranking |
+| **Hard** | 11 | hides its difficulty in rules only the hidden tests check |
+
+Most capable models clear Standard; Hard separates them.
 
 | Task family | How it is graded |
 |---|---|
