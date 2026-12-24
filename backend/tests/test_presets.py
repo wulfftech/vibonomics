@@ -3110,6 +3110,43 @@ def test_unhealthy_providers_and_drifted_prices_warn_and_the_write_goes_ahead(cl
     assert response.status_code == 200 and response.json()["applied"] is True
 
 
+def test_a_live_price_above_the_cost_limit_blocks_the_write(client):
+    _items(_item(max_task_cost=0.10))  # every stored endpoint of acme/best is under it
+    rows = [_live_ep(tag, 0.5, 2.0) for tag in ("novita/fp4", "deepinfra/fp8", "wafer/bf16")]
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        _live_listing(router, rows)
+        post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        plan = _plan(client)
+        assert _apply(client, plan).status_code == 409
+        assert post.call_count == 0
+    assert plan["valid"] is False
+    errors = [c for c in plan["validation"] if c["level"] == "error"]
+    assert {c["check"] for c in errors} == {"price"} and "above the limit of $0.1" in errors[0]["message"]
+    assert _slug_state(client)["last_status"] == "blocked"
+
+
+@pytest.mark.asyncio
+async def test_a_scheduled_run_keeps_what_the_live_check_warned_of(client):
+    from vibonomics import presets as engine
+
+    _settings(auto_apply=True)
+    rows = [
+        _live_ep("novita/fp4", 0.08, 0.35, status=-2),
+        _live_ep("deepinfra/fp8", 0.10, 0.40),
+        _live_ep("wafer/bf16", 0.12, 0.45),
+    ]
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        _live_listing(router, rows)
+        router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        await engine.sync(SLUG, "schedule")
+    last = _state()["last"][SLUG]
+    assert last["status"] == "applied"
+    assert last["message"].startswith(f"Created {SLUG}") and "Warnings: " in last["message"]
+    assert "reports status -2" in last["message"]
+
+
 def test_a_model_that_is_about_to_expire_is_a_warning_and_does_not_block(client):
     from datetime import UTC, datetime, timedelta
 

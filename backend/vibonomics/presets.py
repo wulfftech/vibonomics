@@ -1050,8 +1050,22 @@ def _update_state(
         _store_state(s, state)
 
 
+# Room for the outcome of a run and what it warned of.
+RUN_MESSAGE_MAX = 2000
+
+
+def _with_warnings(message: str, plan: Plan, trigger: str) -> str:
+    """``message`` with what the plan warned of, for a run nobody watched: else only a preview shows it."""
+    if trigger == "manual":
+        return message
+    found = plan.validation.items if plan.validation is not None else []
+    notes = [*plan.warnings, *(c.message for c in found if c.level != "ok" and c.message not in message)]
+    return f"{message} Warnings: {' '.join(notes)}" if notes else message
+
+
 def _record_run(slug: str, status: str, message: str, trigger: str, patch: dict[str, Any] | None = None) -> None:
-    last = {"at": utcnow().isoformat(), "status": status, "message": message[:500], "trigger": trigger, "slug": slug}
+    message = message[:RUN_MESSAGE_MAX]
+    last = {"at": utcnow().isoformat(), "status": status, "message": message, "trigger": trigger, "slug": slug}
     _update_state({**(patch or {}), "last": {slug: last}})
     events.publish("presets.changed", {"status": status})
 
@@ -1860,6 +1874,8 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         quantizations=[q for q in block.get("quantizations") or [] if isinstance(q, str)],
         ignore=[s for s in block.get("ignore") or [] if isinstance(s, str)],
         require_parameters=block.get("require_parameters") is True,
+        task=inputs.task,
+        max_task_cost=cfg.max_task_cost,
     )
     if plan.action in ("create", "update") and not inputs.write_key:
         # A refusal in the plan, not at the write: the preview says it, Apply stays off, and a scheduled run is
@@ -2076,7 +2092,7 @@ async def _settle(
     if plan.reviewed:
         patch["reviewed"] = {slug: plan.reviewed}
     await asyncio.to_thread(_update_state, patch, slug, owner)
-    await asyncio.to_thread(_record_run, slug, "applied", message, trigger)
+    await asyncio.to_thread(_record_run, slug, "applied", _with_warnings(message, plan, trigger), trigger)
     return Applied(version=version, unsaved=unsaved, message=message)
 
 
@@ -2201,14 +2217,17 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
             known: dict[str, Any] = {"pins": {cfg.slug: plan.pinned}} if plan.pinned is not None else {}
             if plan.reviewed:
                 known["reviewed"] = {cfg.slug: plan.reviewed}
-            await asyncio.to_thread(_record_run, cfg.slug, plan.action, plan.reason, trigger, known or None)
+            message = _with_warnings(plan.reason, plan, trigger)
+            await asyncio.to_thread(_record_run, cfg.slug, plan.action, message, trigger, known or None)
             return plan, None
         if plan.validation is not None and not plan.validation.ok:
             # make_plan, a moment ago and from this same call, read the live listing again, so this is the double
             # check at the time of writing and not the preview's answer, which can be hours old. Blocked, not failed:
             # OpenRouter took no write and refused none.
             invalid = PresetInvalid([c.message for c in plan.validation.items if c.level == "error"])
-            await asyncio.to_thread(_record_run, cfg.slug, "blocked", str(invalid), trigger)
+            await asyncio.to_thread(
+                _record_run, cfg.slug, "blocked", _with_warnings(str(invalid), plan, trigger), trigger
+            )
             raise invalid
         assert inputs.api_key is not None
         if (backup := _backup_of(plan)) is not None:

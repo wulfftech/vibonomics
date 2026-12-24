@@ -7,6 +7,8 @@ model in the config (``GET /models/<id>/endpoints``, no key needed) and say what
 a warning is shown and lets it through. A listing that cannot be read is a warning: OpenRouter being slow is no proof
 that the preset is wrong, and it must not stop a write that is otherwise fine.
 
+A pinned endpoint whose live price is above the owner's cost limit for one task refuses the write as well.
+
 The preset's own provider filters (quantizations, ignore) and the parameters its owner sets are checked too: a model
 none of whose live endpoints passes the filters is never served, and a pinned endpoint that lacks a parameter fails the
 write only when ``provider.require_parameters`` would make OpenRouter refuse it. A preset of free models only is warned
@@ -24,6 +26,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote
 
 from .http import FetchError, get_json
+from .pricing import Task, task_cost
 from .providers.openrouter import _per_million
 
 if TYPE_CHECKING:
@@ -212,6 +215,7 @@ def _check_model(
     quantizations: set[str],
     ignored: set[str],
     strict: bool,
+    limit: tuple[Task, float] | None,
 ) -> list[Check]:
     if listing.state == "missing":
         return [
@@ -253,7 +257,9 @@ def _check_model(
             continue
         live_pins += 1
         for ep in matched:
-            found.extend(_check_endpoint(model, tag, ep, matched, pick, rows.get(tag), require, max_tokens, strict))
+            found.extend(
+                _check_endpoint(model, tag, ep, matched, pick, rows.get(tag), require, max_tokens, strict, limit)
+            )
     if pins and not live_pins:
         found.append(
             Check(
@@ -308,6 +314,7 @@ def _check_endpoint(
     require: Sequence[str],
     max_tokens: int | None,
     strict: bool,
+    limit: tuple[Task, float] | None,
 ) -> list[Check]:
     """What a live endpoint that the preset pins says about itself."""
     out: list[Check] = []
@@ -336,6 +343,25 @@ def _check_endpoint(
                 moved.append(f"{label} {_money(live)} per million (planned at {_money(planned)}{change})")
         if moved:
             out.append(Check("warning", "price", model, tag, f"{tag} on {model} now charges {'; '.join(moved)}."))
+
+    if limit is not None and not (pick is not None and pick.is_free):
+        task, most = limit
+        cost = task_cost(
+            _per_million(pricing.get("prompt")),
+            _per_million(pricing.get("completion")),
+            _per_million(pricing.get("input_cache_read")),
+            task,
+        )
+        if cost is not None and cost > most:
+            out.append(
+                Check(
+                    "error",
+                    "price",
+                    model,
+                    tag,
+                    f"{tag} on {model} now costs ${cost:.3f} a task, above the limit of {_money(most)}.",
+                )
+            )
 
     missing = unsupported(ep.get("supported_parameters"), require)
     if missing and strict:
@@ -385,6 +411,8 @@ async def validate_live(
     quantizations: Sequence[str] = (),
     ignore: Sequence[str] = (),
     require_parameters: bool = True,
+    task: Task | None = None,
+    max_task_cost: float | None = None,
 ) -> Validation:
     """What is wrong with ``config`` if it were written now, from the live listing of each of its models.
 
@@ -395,7 +423,8 @@ async def validate_live(
     the preset's provider filters: a model none of whose live endpoints passes them will never be served, which is a
     warning, and an error when it is true of every model in the preset. ``require_parameters`` is whether OpenRouter is
     told to refuse an endpoint that lacks a parameter: with it, a pinned endpoint that lacks one is an error, without
-    it a warning, since OpenRouter drops the parameter there and serves the request.
+    it a warning, since OpenRouter drops the parameter there and serves the request. With ``task`` and
+    ``max_task_cost``, a pinned endpoint whose live price puts one task above the limit is an error.
     """
     models = _model_ids(config)
     gate = asyncio.Semaphore(CONCURRENCY)
@@ -406,6 +435,7 @@ async def validate_live(
     pins = _pinned(config, providers, models)
     wanted = {q.lower() for q in quantizations if isinstance(q, str)}
     ignored = {s.lower() for s in ignore if isinstance(s, str)}
+    limit = (task, max_task_cost) if task is not None and max_task_cost is not None else None
     items: list[Check] = []
     for model, listing in zip(models, listings, strict=True):
         items.extend(
@@ -421,6 +451,7 @@ async def validate_live(
                 wanted,
                 ignored,
                 require_parameters,
+                limit,
             )
         )
     unserved = [item for item in items if item.check == "served"]
