@@ -173,6 +173,7 @@ def client(monkeypatch) -> TestClient:
                 )
             )
     _settings()
+    _key_workspace(WORKSPACE)
     yield TestClient(create_app())
     with session_scope() as session:
         _clean(session)
@@ -447,7 +448,7 @@ def test_a_missing_preset_is_a_create_with_the_exact_request_shown(client):
     }
     assert plan["request"] == {
         "method": "POST",
-        "url": f"{BASE}/presets/{SLUG}/chat/completions",
+        "url": f"{BASE}/presets/{SLUG}/chat/completions?workspace_id={WORKSPACE}",
         "body": {**plan["config"], "messages": PLACEHOLDER_MESSAGES},
     }
     assert plan["digest"]
@@ -2746,7 +2747,7 @@ def test_an_adopted_preset_is_planned_under_its_own_name_and_keeps_every_key_it_
         plan = _plan(client, HAND)
 
     assert plan["slug"] == HAND and plan["action"] == "update"
-    assert plan["request"]["url"] == f"{BASE}/presets/{HAND}/chat/completions"
+    assert plan["request"]["url"] == f"{BASE}/presets/{HAND}/chat/completions?workspace_id={WORKSPACE}"
     config = plan["config"]
     assert config["tools"] == HAND_CONFIG["tools"] and config["reasoning"] == {"enabled": True}
     assert config["provider"]["quantizations"] == ["fp8"] and config["provider"]["data_collection"] == "deny"
@@ -4784,13 +4785,103 @@ def test_a_new_preset_is_written_in_the_workspace_of_the_api_key(client):
         assert post.calls[0].request.url.params["workspace_id"] == WORKSPACE
 
 
+def _workspace_errors(plan: dict[str, Any]) -> list[str]:
+    return [c["message"] for c in plan["validation"] if c["check"] == "workspace" and c["level"] == "error"]
+
+
 @pytest.mark.parametrize("known", [None, "default", "team-a"])
-def test_no_workspace_is_named_when_none_is_known_by_id(client, known):
+def test_a_preset_is_not_created_when_no_workspace_is_known_by_id(client, known):
     _key_workspace(known)
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, None)
+        post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
         plan = _plan(client)
-    assert plan["request"]["url"] == f"{BASE}/presets/{SLUG}/chat/completions"
+        assert plan["action"] == "create" and plan["valid"] is False
+        assert "workspace" in _workspace_errors(plan)[0]
+        assert _apply(client, plan).status_code == 409
+        assert post.call_count == 0
+    assert _slug_state(client)["last_status"] == "blocked"
+
+
+def test_an_existing_preset_needs_no_known_workspace_to_be_updated(client):
+    _own_as(KEY)
+    _key_workspace(None)
+    _settings(max_models=2)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, {"model": "acme/old"}, version=2)
+        plan = _plan(client)
+    assert plan["action"] == "update" and not _workspace_errors(plan)
+
+
+def test_the_last_known_workspace_of_the_key_survives_a_refresh_that_did_not_get_one(client):
+    from vibonomics import presets as engine
+
+    engine.remember_workspace(KEY, WORKSPACE)
+    _key_workspace(None)  # GET /key failed, and the balance row was written again without it
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert plan["valid"] is True and plan["request"]["url"].endswith(f"?workspace_id={WORKSPACE}")
+
+
+def test_the_workspace_of_another_key_is_not_used_for_this_one(client):
+    from vibonomics import presets as engine
+
+    engine.remember_workspace("sk-or-an-earlier-key-1", OTHER_WORKSPACE)
+    _key_workspace(OTHER_WORKSPACE)  # the row still holds what the earlier key's refresh recorded
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert plan["valid"] is False and _workspace_errors(plan)
+
+
+@pytest.mark.asyncio
+async def test_a_balance_refresh_remembers_the_workspace_of_the_key(client, monkeypatch):
+    from vibonomics import jobs
+
+    async def no_catalog() -> None:
+        return None  # the models.dev catalogue is not what this is about
+
+    monkeypatch.setattr(jobs, "load_catalog", no_catalog)
+    _key_workspace(None)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{BASE}/key").mock(
+            return_value=httpx.Response(200, json={"data": {"label": "k", "workspace_id": WORKSPACE}})
+        )
+        router.get(f"{BASE}/credits").mock(return_value=httpx.Response(200, json={"data": {"total_credits": 1}}))
+        await jobs._refresh_balances(0)
+    assert list(_state()["workspaces"].values()) == [WORKSPACE]
+    assert KEY not in json.dumps(_state())
+
+
+def test_a_create_answered_with_a_later_version_is_a_failure_and_claims_nothing(client):
+    def existed(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)
+        sent.pop("messages", None)
+        return httpx.Response(200, json=_preset(SLUG, sent, version=4))
+
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=existed)
+        response = _apply(client, _plan(client))
+    assert response.status_code == 502 and "version 4" in response.json()["detail"]
+    assert client.get("/api/presets/state").json()["owned"] == []
+    assert _slug_state(client)["last_status"] == "failed"
+
+
+def test_a_create_read_back_at_a_later_version_claims_nothing(client, no_waits):
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+
+        def lost(request: httpx.Request) -> httpx.Response:
+            _remote(router, SLUG, plan["config"], version=4)
+            raise httpx.ReadTimeout("lost", request=request)
+
+        router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=lost)
+        response = _apply(client, plan)
+    assert response.status_code == 502 and "version 4" in response.json()["detail"]
+    assert client.get("/api/presets/state").json()["owned"] == []
 
 
 def test_a_write_that_lands_in_another_workspace_is_not_claimed(client):

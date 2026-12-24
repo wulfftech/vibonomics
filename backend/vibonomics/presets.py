@@ -81,6 +81,10 @@ LISTED_PRESETS = 50
 # Provider filters OpenRouter applies itself, which the endpoint ranking here cannot see.
 UNSEEN_FILTERS = ("zdr", "data_collection", "max_price", "require_parameters")
 
+NO_WORKSPACE = (
+    "OpenRouter has not said which workspace the API key belongs to, so a new preset could be made in another one. "
+    "Refresh the balances, then preview again."
+)
 _lock = asyncio.Lock()
 
 
@@ -1266,18 +1270,39 @@ def _access(resolved: list[Any]) -> tuple[str, str | None, str | None]:
     return base, keyed.api_key if keyed else None, ignored
 
 
+def remember_workspace(api_key: str | None, workspace: Any) -> None:
+    """Keep the workspace an API key was last seen to belong to, under the key's fingerprint.
+
+    Every refresh overwrites the balance row, so one failed ``GET /key`` would otherwise lose it.
+    """
+    if not api_key or not isinstance(workspace, str) or not _UUID.match(workspace):
+        return
+    fingerprint = owner_fingerprint(OpenRouterAdapter.spec.default_base_url.rstrip("/"), api_key)
+    with session_scope() as s:
+        state = _load_state(s)
+        if (state.get("workspaces") or {}).get(fingerprint) == workspace:
+            return
+        state["workspaces"] = {**(state.get("workspaces") or {}), fingerprint: workspace}
+        _store_state(s, state)
+
+
 def _write_access(s: Session, providers: list[ProviderConfig], resolved: list[Any]) -> tuple[str | None, str | None]:
     """The management key of the provider row whose API key is used, and the workspace that API key belongs to.
 
     The same row, never another: a management key of a different OpenRouter account would write the preset where the
-    API key cannot see it. The workspace is what the last balance refresh read from ``GET /key``.
+    API key cannot see it. The workspace is what ``GET /key`` last said of this key. The balance row is read only
+    while none has been remembered at all, for an instance last refreshed before they were.
     """
     for row, access in zip(providers, resolved, strict=True):
         if not access.api_key:
             continue
-        details = s.scalar(select(Balance.details).where(Balance.provider_config_id == row.id))
-        key = details.get("key") if isinstance(details, dict) else None
-        workspace = key.get("workspace_id") if isinstance(key, dict) else None
+        if remembered := _load_state(s).get("workspaces"):
+            base = OpenRouterAdapter.spec.default_base_url.rstrip("/")
+            workspace = remembered.get(owner_fingerprint(base, access.api_key))
+        else:
+            details = s.scalar(select(Balance.details).where(Balance.provider_config_id == row.id))
+            key = details.get("key") if isinstance(details, dict) else None
+            workspace = key.get("workspace_id") if isinstance(key, dict) else None
         return access.mgmt_key or None, workspace if isinstance(workspace, str) and workspace else None
     return None, None
 
@@ -1841,6 +1866,11 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         # recorded as blocked instead of failing against OpenRouter every time.
         plan.validation.items.insert(0, Check("error", "key", None, None, NEEDS_WRITE_KEY))
         plan.validation.ok = False
+    if plan.action == "create" and write_workspace(None, inputs.key_workspace) is None:
+        # Without it OpenRouter creates in the management key's workspace, or the default one, where a preset of the
+        # same name made by hand would be written over and ``@preset/`` requests would not find the new one.
+        plan.validation.items.insert(0, Check("error", "workspace", None, None, NO_WORKSPACE))
+        plan.validation.ok = False
     return plan
 
 
@@ -2050,6 +2080,18 @@ async def _settle(
     return Applied(version=version, unsaved=unsaved, message=message)
 
 
+async def _refuse_overwrite(plan: Plan, version: Any, trigger: str) -> None:
+    """Fail a create that was answered with a later version: the preset was already there, so nothing is claimed."""
+    if plan.action != "create" or not isinstance(version, int) or version <= 1:
+        return
+    message = (
+        f"OpenRouter answered the create of {plan.slug} with version {version}, so a preset of that name already "
+        "existed and has a new version now. Nothing was recorded; check its versions in the OpenRouter web UI."
+    )
+    await asyncio.to_thread(_record_run, plan.slug, "failed", message, trigger)
+    raise PresetWriteError(message)
+
+
 async def _stored_prompt(inputs: Inputs, slug: str) -> Any:
     """The system prompt the live version holds, by a plain read, for a write whose answer did not carry it."""
     assert inputs.api_key is not None
@@ -2107,6 +2149,7 @@ async def _read_back(plan: Plan, inputs: Inputs, trigger: str) -> Applied | None
             or _norm_prompt(remote.system_prompt) != _norm_prompt(plan.prompt)
         ):
             continue
+        await _refuse_overwrite(plan, remote.version, trigger)
         return await _settle(
             plan,
             inputs,
@@ -2218,6 +2261,7 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
             )
             await asyncio.to_thread(_record_run, cfg.slug, "failed", message, trigger)
             raise PresetWriteError(message)
+        await _refuse_overwrite(plan, version, trigger)
         ident = _stable_id(data)
         if plan.action == "create":
             ident = await _identity(inputs, cfg.slug, ident)

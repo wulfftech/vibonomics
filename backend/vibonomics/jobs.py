@@ -401,6 +401,10 @@ async def _refresh_balances(run_id: int, provider_ids: set[int] | None = None) -
             info = BalanceInfo(status="error", message=failure_text(exc, BALANCE_TIMEOUT)[:500])
         try:
             await asyncio.to_thread(_persist_balance, cfg.id, info)
+            if cfg.type == "openrouter" and isinstance(key := (info.details or {}).get("key"), dict):
+                from .presets import remember_workspace  # presets imports from this module
+
+                await asyncio.to_thread(remember_workspace, adapter.cfg.api_key, key.get("workspace_id"))
         except Exception as exc:  # a provider deleted mid-refresh, or a locked database
             log.warning("Balance for %s could not be saved: %s", cfg.name, failure_text(exc))
             info = BalanceInfo(status="error", message=f"could not save: {failure_text(exc)}"[:500])
