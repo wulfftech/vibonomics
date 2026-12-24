@@ -1694,6 +1694,7 @@ async def test_a_write_that_is_cancelled_is_still_claimed_when_it_went_through(c
         account.take(httpx.Request(method, url, content=json.dumps(kwargs["json_body"]).encode()))
         raise asyncio.CancelledError
 
+    _settings(auto_apply=True)
     await http.close_client()
     try:
         with respx.mock(assert_all_called=False) as router:
@@ -3128,6 +3129,40 @@ async def test_a_new_preset_is_ours_even_when_nothing_after_the_create_answer_ge
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, LIVE_DESIRED, version=1)
         assert _plan(client)["action"] != "blocked"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trigger", ["schedule", "startup"])
+async def test_an_unattended_run_writes_nothing_when_automatic_updates_are_off(client, trigger):
+    from vibonomics import presets as engine
+
+    _settings(auto_apply=False)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        await engine.sync(SLUG, trigger)
+        assert post.call_count == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("switched_off", [{"enabled": False}, {"auto_apply": False}])
+async def test_a_preset_switched_off_while_it_was_being_planned_is_not_written(client, monkeypatch, switched_off):
+    from vibonomics import presets as engine
+
+    _settings(auto_apply=True)
+    plan_it = engine.make_plan
+
+    async def switched(slug: str, inputs: Any = None) -> Any:
+        plan = await plan_it(slug, inputs)
+        _settings(**{"auto_apply": True, **switched_off})
+        return plan
+
+    monkeypatch.setattr(engine, "make_plan", switched)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        post = router.post(f"{BASE}/presets/{SLUG}/chat/completions").mock(side_effect=_echo)
+        await engine.sync(SLUG, "schedule")
+        assert post.call_count == 0
 
 
 def test_a_live_price_above_the_cost_limit_blocks_the_write(client):

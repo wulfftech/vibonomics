@@ -2192,6 +2192,19 @@ async def _read_back(plan: Plan, inputs: Inputs, trigger: str) -> Applied | None
     return None
 
 
+def _require_allowed(item: PresetSettings | None, trigger: str) -> None:
+    """Refuse a write the saved settings do not allow. Only a manual apply writes with automatic updates off."""
+    if item is None or not item.enabled:
+        raise PresetDisabled("Turn on 'Let Vibonomics write the preset' first.")
+    if trigger != "manual" and not item.auto_apply:
+        raise PresetDisabled("Automatic updates are off for this preset.")
+
+
+def _saved_item(slug: str) -> PresetSettings | None:
+    with session_scope() as s:
+        return load_settings(s).presets.item(slug)
+
+
 async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Applied | None]:
     """Write the plan for ``slug`` if there is something to write.
 
@@ -2202,8 +2215,7 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
     async with _lock:
         inputs = await asyncio.to_thread(load_inputs, slug)
         cfg = inputs.preset
-        if not cfg.enabled:
-            raise PresetDisabled("Turn on 'Let Vibonomics write the preset' first.")
+        _require_allowed(cfg, trigger)
         plan = await make_plan(slug, inputs)
         seen = plan.current.version if plan.current is not None else None
         if isinstance(seen, int) and is_owned(inputs.state, cfg.slug) and plan.action != "blocked":
@@ -2242,6 +2254,8 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
             )
             raise invalid
         assert inputs.api_key is not None
+        # Planning reads the network, which takes long enough for the owner to have switched this off.
+        _require_allowed(await asyncio.to_thread(_saved_item, cfg.slug), trigger)
         if (backup := _backup_of(plan)) is not None:
             # The write replaces the live system prompt, and the version it held stays only in OpenRouter's history,
             # which no call here can read it from. Kept first, so the owner can get the text back whatever follows.
