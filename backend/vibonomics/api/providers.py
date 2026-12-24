@@ -212,15 +212,16 @@ def list_providers(request: Request, session: Session = Depends(get_session)) ->
     if not is_authenticated(request):
         # A visitor with no session sees which keys are set, never the end of one, and a base URL without the
         # user:password@ or ?token= a gateway may need. A key's label is withheld too: OpenRouter sends it as a
-        # masked copy of the key, which is the same end the hints hide.
+        # masked copy of the key, which is the same end the hints hide. A provider's error text can quote it too.
         out = [
             p.model_copy(
                 update={
                     "api_key_hint": None,
                     "mgmt_key_hint": None,
                     "extra_key_hint": None,
+                    "last_refresh_message": None,
                     "base_url": public_url(p.base_url) if p.base_url else p.base_url,
-                    "balance": p.balance.model_copy(update={"key_label": None}) if p.balance else None,
+                    "balance": p.balance.model_copy(update={"key_label": None, "message": None}) if p.balance else None,
                 }
             )
             for p in out

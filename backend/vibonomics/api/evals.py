@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ from ..provider_service import resolve
 from ..providers.registry import get_adapter_class
 from ..scoring import compute_scores, own_test_scores, score_key
 from ..settings_store import load_settings
+from .auth import is_authenticated
 from .settings import effective_sandbox_mode
 
 router = APIRouter(prefix="/api/evals", tags=["evals"])
@@ -133,6 +134,14 @@ def _run_out(run: EvalRun) -> EvalRunOut:
         summary=run.summary or {},
         error=run.error,
     )
+
+
+def _for_visitor(run: EvalRunOut) -> EvalRunOut:
+    """``run`` without a provider's error text, which can quote the end of a key."""
+    summary = dict(run.summary)
+    if summary.pop("judge_error", None) is not None:
+        summary.pop("note", None)  # it repeats the judge's error
+    return run.model_copy(update={"error": None, "summary": summary})
 
 
 def _result_out(r: EvalResult, with_transcript: bool) -> EvalResultOut:
@@ -275,18 +284,24 @@ async def start_run(body: EvalRunIn, session: Session = Depends(get_session)) ->
 
 
 @router.get("/runs", response_model=list[EvalRunOut])
-def list_runs(limit: int = 50, session: Session = Depends(get_session)) -> list[EvalRunOut]:
+def list_runs(request: Request, limit: int = 50, session: Session = Depends(get_session)) -> list[EvalRunOut]:
     runs = session.scalars(select(EvalRun).order_by(EvalRun.id.desc()).limit(min(limit, 200))).all()
-    return [_run_out(r) for r in runs]
+    out = [_run_out(r) for r in runs]
+    return out if is_authenticated(request) else [_for_visitor(run) for run in out]
 
 
 @router.get("/runs/{run_id}", response_model=EvalRunDetail)
-def run_detail(run_id: int, session: Session = Depends(get_session)) -> EvalRunDetail:
+def run_detail(run_id: int, request: Request, session: Session = Depends(get_session)) -> EvalRunDetail:
     run = session.get(EvalRun, run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
     results = session.scalars(select(EvalResult).where(EvalResult.run_id == run_id).order_by(EvalResult.id)).all()
-    return EvalRunDetail(run=_run_out(run), results=[_result_out(r, True) for r in results])
+    out = EvalRunDetail(run=_run_out(run), results=[_result_out(r, True) for r in results])
+    if not is_authenticated(request):
+        out.run = _for_visitor(out.run)
+        for result in out.results:
+            result.error = None
+    return out
 
 
 @router.post("/runs/{run_id}/cancel", response_model=EvalRunOut)

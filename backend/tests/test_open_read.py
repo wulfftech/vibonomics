@@ -14,7 +14,7 @@ from vibonomics.api.auth import READ_METHODS
 from vibonomics.app import _api_app, create_app
 from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
-from vibonomics.orm import Balance, Setting
+from vibonomics.orm import Balance, EvalResult, EvalRun, ProviderConfig, RefreshRun, Setting
 from vibonomics.presets import STATE_KEY
 from vibonomics.settings_store import PresetSettings, PresetsSettings, load_settings, save_settings
 
@@ -165,6 +165,50 @@ def test_a_visitor_gets_only_what_the_read_only_page_shows_of_a_preset(client):
         with session_scope() as session:
             save_settings(session, before)
             session.execute(delete(Setting).where(Setting.key == STATE_KEY))
+
+
+def test_a_visitor_does_not_get_a_providers_error_text(client):
+    # An upstream error can quote a masked key, such as ``sk-...1234``, which the scrubber does not see.
+    said = "MARKER Incorrect API key provided: sk-...1234"
+    _logged_in(client)
+    created = client.post(
+        "/api/providers", json={"type": "openrouter", "name": "Open read error test", "enabled": False}
+    )
+    provider_id = created.json()["id"]
+    with session_scope() as session:
+        row = session.get(ProviderConfig, provider_id)
+        row.last_refresh_status, row.last_refresh_message = "error", said
+        session.add(Balance(provider_config_id=provider_id, status="error", message=said))
+        refresh = RefreshRun(kind="balances", status="failed", message=said)
+        summary = {"targets": {}, "judge_error": said, "note": f"The judge model failed. {said}"}
+        run = EvalRun(suite="open-read", status="failed", error=said, summary=summary)
+        run.results.append(
+            EvalResult(
+                provider_config_id=provider_id, model_id="m", task_id="t", category="c", status="error", error=said
+            )
+        )
+        session.add_all([refresh, run])
+        session.flush()
+        refresh_id, run_id = refresh.id, run.id
+    paths = [
+        "/api/providers",
+        "/api/refresh/status",
+        "/api/refresh/runs",
+        "/api/evals/runs",
+        f"/api/evals/runs/{run_id}",
+    ]
+    try:
+        for path in paths:
+            assert "MARKER" in client.get(path).text, path
+        client.post("/api/auth/logout")
+        for path in paths:
+            response = client.get(path)
+            assert response.status_code == 200 and "MARKER" not in response.text, path
+    finally:
+        _logged_in(client).delete(f"/api/providers/{provider_id}")
+        with session_scope() as session:
+            session.delete(session.get(RefreshRun, refresh_id))
+            session.delete(session.get(EvalRun, run_id))
 
 
 def test_the_read_only_post_is_open(client):
