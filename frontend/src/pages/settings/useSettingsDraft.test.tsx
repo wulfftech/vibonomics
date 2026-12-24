@@ -50,6 +50,7 @@ function settingsOut(general: { instance_name: string; hide_inactive_models: boo
     sources: [],
     auth_enabled: false,
     secret_key_from_env: false,
+    revision: 'r1',
   } as unknown as SettingsOut;
 }
 
@@ -102,6 +103,62 @@ beforeEach(() => {
     return Promise.resolve(server);
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+
+describe('a draft and what was saved since', () => {
+  const sentRevision = () => mocks.put.mock.calls.at(-1)?.[1].body.revision;
+
+  it('names the settings it was made from, so the server can refuse an old copy', async () => {
+    const user = userEvent.setup();
+    mount(<GeneralSection />);
+    await user.type(await screen.findByLabelText('Instance name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
+    expect(sentRevision()).toBe('r1');
+  });
+
+  it('is not saved over a newer value of the same settings', async () => {
+    const user = userEvent.setup();
+    mount(<GeneralSection />);
+    await user.click(await screen.findByRole('switch', { name: /Hide inactive models/ }));
+    await savedElsewhere(settingsOut({ instance_name: 'Renamed in another tab', hide_inactive_models: true }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(notifications.show).toHaveBeenCalledWith({
+      color: 'red',
+      message: 'These settings were changed elsewhere. Discard your changes, then make them again.',
+    });
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByLabelText('Instance name')).toHaveValue('Renamed in another tab');
+  });
+
+  it('is dropped once it is back to what was saved, so a newer value shows', async () => {
+    const user = userEvent.setup();
+    mount(<GeneralSection />);
+    const name = await screen.findByLabelText('Instance name');
+    await user.type(name, '!');
+    await user.type(name, '{Backspace}');
+    await savedElsewhere(settingsOut({ instance_name: 'Renamed in another tab', hide_inactive_models: true }));
+
+    await waitFor(() => expect(screen.getByLabelText('Instance name')).toHaveValue('Renamed in another tab'));
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+  });
+
+  it('reads the settings again when the server refuses an old copy, and can then be saved', async () => {
+    mocks.put.mockImplementationOnce(() => Promise.reject(new ApiError(409, 'The settings changed.')));
+    const user = userEvent.setup();
+    mount(<GeneralSection />);
+    await user.type(await screen.findByLabelText('Instance name'), '!');
+    server = { ...server, revision: 'r2' };
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.get.mock.calls.filter(([path]) => path === '/api/settings')).toHaveLength(2));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(2));
+    expect(sentRevision()).toBe('r2');
+    expect(sentSettings().general?.instance_name).toBe('Vibonomics!');
+  });
 });
 
 describe('the Refresh section', () => {

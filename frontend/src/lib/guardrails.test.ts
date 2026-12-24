@@ -241,17 +241,19 @@ describe('livePreset', () => {
     ({
       current_version: version,
       current_config: config,
-      system_prompt: { live: 'Be kind.' },
+      system_prompt: { live: 'Be kind.', live_truncated: true },
     }) as unknown as PresetPlan;
 
   it('takes the plan when it is at least as new as the sync, and the sync when it is newer', () => {
     expect(livePreset(catalog, plan(3, { temperature: 0.5 }))).toEqual({
       config: { temperature: 0.5 },
       systemPrompt: 'Be kind.',
+      systemPromptCut: true,
     });
     expect(livePreset(catalog, plan(2, { temperature: 0.5 }))).toEqual({
       config: { temperature: 0.1 },
       systemPrompt: undefined,
+      systemPromptCut: false,
     });
   });
 
@@ -259,7 +261,11 @@ describe('livePreset', () => {
     expect(livePreset(catalog, undefined).config).toEqual({ temperature: 0.1 });
     expect(livePreset({ ...catalog, has_system_prompt: false }, undefined).systemPrompt).toBeNull();
     expect(livePreset(null, plan(4, { top_p: 1 })).config).toEqual({ top_p: 1 });
-    expect(livePreset(null, plan(null, null))).toEqual({ config: null, systemPrompt: 'Be kind.' });
-    expect(livePreset(null, undefined)).toEqual({ config: null, systemPrompt: null });
+    expect(livePreset(null, plan(null, null))).toEqual({
+      config: null,
+      systemPrompt: 'Be kind.',
+      systemPromptCut: true,
+    });
+    expect(livePreset(null, undefined)).toEqual({ config: null, systemPrompt: null, systemPromptCut: false });
   });
 });

@@ -197,7 +197,15 @@ describe('GuardrailsCard system prompt', () => {
     setup(
       {},
       {
-        plan: plan({ system_prompt: { live: 'Be kind.', live_truncated: false, planned: 'Be kind.', source: 'kept', changed: false } }),
+        plan: plan({
+          system_prompt: {
+            live: 'Be kind.',
+            live_truncated: false,
+            planned: 'Be kind.',
+            source: 'kept',
+            changed: false,
+          },
+        }),
       },
     );
     const user = userEvent.setup();

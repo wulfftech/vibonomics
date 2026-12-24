@@ -89,7 +89,11 @@ function AdoptBody({
         ))}
         . Adopting writes nothing; writing starts off.
       </Text>
-      <LiveSystemPrompt present={seen.has_system_prompt} prompt={seen.system_prompt} />
+      <LiveSystemPrompt
+        present={seen.has_system_prompt}
+        prompt={seen.system_prompt}
+        cut={seen.system_prompt_truncated}
+      />
       <PassthroughBlock passthrough={seen.passthrough} />
       {seen.blockers.map((reason) => (
         <Alert key={reason} color="red" variant="light" py="xs">

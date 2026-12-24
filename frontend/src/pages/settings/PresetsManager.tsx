@@ -34,6 +34,11 @@ const MAX_PRESETS = 20;
 
 type Presets = FullSettings['presets'];
 
+const withItem = (presets: Presets, item: PresetSettings): Presets => ({
+  ...presets,
+  items: [...presets.items.filter((i) => itemSlug(i) !== itemSlug(item)), item],
+});
+
 /**
  * The operator's side of the Presets page: the presets on the OpenRouter account, the editor of each one Vibonomics
  * keeps up to date, Preview and Apply, Inspect and Adopt, and the settings every preset shares. The preset that is
@@ -107,7 +112,7 @@ export function PresetsManager() {
   const setPresets = (change: (old: Presets) => Presets) =>
     draft.update((old) => ({ ...old, presets: change(old.presets) }));
   const addItem = (item: PresetSettings) => {
-    setPresets((old) => ({ ...old, items: [...old.items.filter((i) => itemSlug(i) !== itemSlug(item)), item] }));
+    setPresets((old) => withItem(old, item));
     setSelected(itemSlug(item));
   };
 
@@ -255,7 +260,9 @@ export function PresetsManager() {
         onAdopted={(adopted) => {
           // The adopt call put the item in the cached settings; the draft needs it too, or the next Save would drop it
           // and so hand the preset back.
-          addItem({ ...PRESET_DEFAULTS, ...adopted });
+          const item = { ...PRESET_DEFAULTS, ...adopted };
+          draft.absorb((old) => ({ ...old, presets: withItem(old.presets, item) }));
+          setSelected(itemSlug(item));
         }}
       />
     </>

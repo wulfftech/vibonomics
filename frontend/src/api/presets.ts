@@ -105,6 +105,8 @@ export function useAdoptPreset() {
         }
         return { ...old, settings: { ...old.settings, presets: { ...presets, items: [...items, item] } } };
       });
+      // For the new revision, without which the next save would be refused.
+      void client.invalidateQueries({ queryKey: keys.settings });
       void client.invalidateQueries({ queryKey: keys.presetCatalog });
       void client.invalidateQueries({ queryKey: keys.presetState });
     },

@@ -185,7 +185,10 @@ export function serve(opts: ServeOptions = {}): World {
     syncedAt: opts.syncedAt === undefined ? '2026-11-05T09:00:00Z' : opts.syncedAt,
     state: opts.state ?? {},
   };
+  // As the server does it: any change to the settings changes the revision, and a save from an old one is refused.
+  const revision = () => JSON.stringify([world.items, world.blocked_models, world.blocked_providers]);
   const settingsBody = () => ({
+    revision: revision(),
     settings: {
       scoring: {
         default_profile: 'agentic',
@@ -225,6 +228,9 @@ export function serve(opts: ServeOptions = {}): World {
       return json({ enabled: !can, authenticated: can, open_read: !can });
     }
     if (url === 'api/settings' && method === 'PUT') {
+      if (body(init).revision !== revision()) {
+        return json({ detail: 'The settings changed after this page loaded them.' }, 409);
+      }
       const sent = (body(init).settings as { presets: Omit<World, 'catalog'> & { items: PresetSettings[] } }).presets;
       world.items = sent.items;
       world.blocked_models = sent.blocked_models;

@@ -270,6 +270,8 @@ export interface LivePreset {
   config: Record<string, unknown> | null;
   /** The live system prompt: its text, null for none, or undefined when it has one that has not been read yet. */
   systemPrompt: string | null | undefined;
+  /** The text is only the start of a longer prompt. */
+  systemPromptCut: boolean;
 }
 
 /**
@@ -279,10 +281,18 @@ export interface LivePreset {
 export function livePreset(catalog: CatalogPreset | null, plan: PresetPlan | undefined): LivePreset {
   const planNewer = plan !== undefined && (catalog === null || (plan.current_version ?? 0) >= (catalog.version ?? 0));
   if (plan !== undefined && planNewer) {
-    return { config: plan.current_config, systemPrompt: plan.system_prompt.live };
+    return {
+      config: plan.current_config,
+      systemPrompt: plan.system_prompt.live,
+      systemPromptCut: plan.system_prompt.live_truncated,
+    };
   }
   if (catalog !== null) {
-    return { config: catalog.config, systemPrompt: catalog.has_system_prompt ? undefined : null };
+    return {
+      config: catalog.config,
+      systemPrompt: catalog.has_system_prompt ? undefined : null,
+      systemPromptCut: false,
+    };
   }
-  return { config: null, systemPrompt: null };
+  return { config: null, systemPrompt: null, systemPromptCut: false };
 }

@@ -36,25 +36,43 @@ export function countChanges(a: unknown, b: unknown): number {
   return JSON.stringify(a) === JSON.stringify(b) ? 0 : 1;
 }
 
+/** Shown when a save would undo what was saved since the draft was started. */
+export const SETTINGS_CHANGED = 'These settings were changed elsewhere. Discard your changes, then make them again.';
+
+/** The edited copy, and the server copy it was started from. */
+interface Draft {
+  base: FullSettings;
+  value: FullSettings;
+}
+
 /**
  * A local draft of the settings document for one Settings section. Saving PUTs the latest server
  * copy with only `keys` replaced from the draft, so sections never overwrite each other. `fields` narrows that to
- * single fields where a section edits only part of one of its `keys`.
+ * single fields where a section edits only part of one of its `keys`. A draft of something that was saved elsewhere in
+ * the meantime is not sent: it would put the old copy back.
  */
 export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields = {}) {
   const query = useSettings();
   const save = useSaveSettings();
   const server = useMemo(() => (query.data ? fullSettings(query.data.settings) : null), [query.data]);
-  const [draft, setDraft] = useState<FullSettings | null>(null);
-  const value = draft ?? server;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const value = draft?.value ?? server;
 
   const update = useCallback(
     (fn: (old: FullSettings) => FullSettings) =>
       setDraft((old) => {
-        const base = old ?? server;
-        return base === null ? old : fn(base);
+        if (old !== null) {
+          return { base: old.base, value: fn(old.value) };
+        }
+        return server === null ? null : { base: server, value: fn(server) };
       }),
     [server],
+  );
+  /** Takes in a change this page made on the server itself, so it counts neither as an edit nor as one elsewhere. */
+  const absorb = useCallback(
+    (fn: (old: FullSettings) => FullSettings) =>
+      setDraft((old) => (old === null ? null : { base: fn(old.base), value: fn(old.value) })),
+    [],
   );
 
   const editable = (key: SettingsSectionKey, settings: FullSettings): object => {
@@ -62,10 +80,15 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
     return only === undefined ? settings[key] : owned(settings[key], only);
   };
 
-  const changes =
-    draft === null || server === null
-      ? 0
-      : keys.reduce((total, key) => total + countChanges(editable(key, draft), editable(key, server)), 0);
+  const differences = (a: FullSettings, b: FullSettings) =>
+    keys.reduce((total, key) => total + countChanges(editable(key, a), editable(key, b)), 0);
+
+  const changes = draft === null || server === null ? 0 : differences(draft.value, server);
+  // Holding what the server holds, or what it was started from, a draft edits nothing. Kept, it would turn into an
+  // edit once the settings are changed elsewhere.
+  if (draft !== null && server !== null && (changes === 0 || differences(draft.value, draft.base) === 0)) {
+    setDraft(null);
+  }
   const dirty = changes > 0;
 
   const submit = (options: { benchmarkKeys?: Record<string, string | null>; onSaved?: () => void } = {}) => {
@@ -73,6 +96,10 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
       return;
     }
     const latest = fullSettings(query.data.settings);
+    if (draft !== null && differences(draft.base, latest) > 0) {
+      notifications.show({ message: SETTINGS_CHANGED, color: 'red' });
+      return;
+    }
     const merged: FullSettings = { ...latest };
     for (const key of keys) {
       const only = fields[key];
@@ -81,7 +108,7 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
       });
     }
     save.mutate(
-      { settings: merged, benchmark_keys: options.benchmarkKeys ?? {} },
+      { settings: merged, benchmark_keys: options.benchmarkKeys ?? {}, revision: query.data.revision },
       {
         onSuccess: () => {
           setDraft(null);
@@ -96,6 +123,7 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
     query,
     value,
     update,
+    absorb,
     dirty,
     /** How many settings the draft changes, for the Save bar. */
     changes,

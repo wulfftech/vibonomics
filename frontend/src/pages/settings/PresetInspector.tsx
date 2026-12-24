@@ -36,7 +36,11 @@ export function PresetInspector({
           Made by Vibonomics, no longer managed. Left alone until you manage it again.
         </Alert>
       )}
-      <LiveSystemPrompt present={live?.has_system_prompt ?? preset.has_system_prompt} prompt={live?.system_prompt} />
+      <LiveSystemPrompt
+        present={live?.has_system_prompt ?? preset.has_system_prompt}
+        prompt={live?.system_prompt}
+        cut={live?.system_prompt_truncated}
+      />
       <Card withBorder padding="md">
         <Stack gap="md">
           <Group justify="space-between" align="flex-start">

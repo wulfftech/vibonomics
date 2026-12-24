@@ -14,6 +14,7 @@ import {
   sentTo,
   serve,
 } from './presetTestKit';
+import { PRESET_DEFAULTS } from '../../api/types';
 
 const HAND_MADE = live('my-tools', {
   name: 'My tools',
@@ -247,6 +248,30 @@ describe('AdoptPresetModal', () => {
     await waitFor(() => expect(savedPresets()).toBeDefined());
     expect(savedPresets()?.items.map((i) => i.slug)).toEqual(['vibonomics-other', 'my-tools']);
     expect(savedPresets()?.items[1]).toMatchObject({ adopted: true, min_score: 70 });
+  });
+
+  it('adopts beside an unsaved edit, and saves both without calling the adoption a change made elsewhere', async () => {
+    serve({
+      items: [item({ slug: 'vibonomics-other', enabled: false })],
+      catalog: [HAND_MADE, live('vibonomics-other', { managed: true })],
+    });
+    const user = userEvent.setup();
+    renderSection('/presets/vibonomics-other');
+    const field = await screen.findByLabelText('Minimum score');
+    await user.clear(field);
+    await user.type(field, '70');
+    await user.click(screen.getByRole('button', { name: /My tools/ }));
+    const dialog = await startAdopting(user);
+    await user.click(await dialog.findByRole('checkbox', { name: 'I have read these keys' }));
+    await user.click(dialog.getByRole('button', { name: 'Adopt this preset' }));
+    await screen.findByLabelText(/Let Vibonomics write this preset/);
+    await waitFor(() => expect(calls('api/settings', 'GET').length).toBeGreaterThan(1));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(savedPresets()).toBeDefined());
+    expect(savedPresets()?.items.map((i) => [i.slug, i.min_score])).toEqual([
+      ['vibonomics-other', 70],
+      ['my-tools', PRESET_DEFAULTS.min_score],
+    ]);
   });
 
   it('shows the system prompt folded away and says it is resent and backed up, and adopts all the same', async () => {

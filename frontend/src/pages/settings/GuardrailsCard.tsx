@@ -48,11 +48,14 @@ const WIDE = { gridColumn: '1 / -1' } as const;
 const TWO_COLUMNS = { base: 1, '34rem': 2 };
 
 /** The live system prompt in a few words: it is only text once a preview or an inspection has read it. */
-function describePrompt(prompt: string | null | undefined): string {
+function describePrompt({ systemPrompt: prompt, systemPromptCut: cut }: LivePreset): string {
   if (prompt === undefined) {
     return 'set (preview to read it)';
   }
-  return prompt === null ? 'not set' : `${prompt.length.toLocaleString('en')} characters`;
+  if (prompt === null) {
+    return 'not set';
+  }
+  return `${cut ? 'over ' : ''}${prompt.length.toLocaleString('en')} characters`;
 }
 
 /**
@@ -77,11 +80,12 @@ export function GuardrailsCard({
     live.config === null
       ? 'not created yet'
       : key === 'system_prompt'
-        ? describePrompt(live.systemPrompt)
+        ? describePrompt(live)
         : describeLive(liveGuardrail(live.config, key));
+  // A prompt that was cut for the screen is no start for a new one: saved, it would replace the whole one.
   const seed = (key: GuardrailKey) =>
     key === 'system_prompt'
-      ? typeof live.systemPrompt === 'string'
+      ? typeof live.systemPrompt === 'string' && !live.systemPromptCut
         ? live.systemPrompt
         : undefined
       : seedFromLive(key, liveGuardrail(live.config, key));

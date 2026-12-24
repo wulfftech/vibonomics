@@ -74,7 +74,13 @@ describe('GuardrailsCard what it shows', () => {
         plan: plan({
           current_version: 5,
           current_config: { ...LIVE_CONFIG, temperature: 0.9 },
-          system_prompt: { live: 'x'.repeat(1234), live_truncated: false, planned: 'x'.repeat(1234), source: 'kept', changed: false },
+          system_prompt: {
+            live: 'x'.repeat(1234),
+            live_truncated: false,
+            planned: 'x'.repeat(1234),
+            source: 'kept',
+            changed: false,
+          },
         }),
       },
     );
@@ -84,6 +90,27 @@ describe('GuardrailsCard what it shows', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('On OpenRouter now: 0.9')).toBeInTheDocument();
     expect(screen.getByText('On OpenRouter now: 1,234 characters')).toBeInTheDocument();
+  });
+
+  it('does not start Set from a live prompt that was cut for the screen, which would replace the whole one', async () => {
+    const start = 'x'.repeat(20_000);
+    setup(
+      {},
+      {
+        plan: plan({
+          current_version: 5,
+          current_config: LIVE_CONFIG,
+          system_prompt: { live: start, live_truncated: true, planned: start, source: 'kept', changed: false },
+        }),
+      },
+    );
+    const user = userEvent.setup();
+    await show();
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('On OpenRouter now: over 20,000 characters')).toBeInTheDocument();
+    await choose(user, 'System prompt', 'Set');
+    expect(screen.getByRole('textbox', { name: 'System prompt' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });
 
   it('says the preset is not created yet when there is no live config', async () => {
