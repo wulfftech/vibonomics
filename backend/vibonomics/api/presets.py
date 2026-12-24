@@ -13,13 +13,14 @@ import asyncio
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .. import events, presets, settings_store
 from ..http import FetchError
 from ..presets import Applied, Candidate, Plan
 from ..settings_store import GuardrailKey, PresetSettings
+from .auth import is_authenticated
 
 router = APIRouter(prefix="/api/presets", tags=["presets"])
 
@@ -378,6 +379,25 @@ def _plan_out(plan: Plan) -> PresetPlanOut:
 async def preset_state() -> PresetStateOut:
     """What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance."""
     return _state_out(await asyncio.to_thread(presets.read_state))
+
+
+class PresetSystemBackupOut(BaseModel):
+    text: str = Field(description="The system prompt the preset held before a write replaced or removed it")
+    version: int | None = Field(description="The preset version that held it")
+    saved_at: datetime | None
+
+
+@router.get("/{slug}/system-backup", response_model=PresetSystemBackupOut)
+async def preset_system_backup(slug: str, request: Request) -> PresetSystemBackupOut:
+    """The kept copy of a system prompt that a write replaced. For the owner only: a visitor gets 401, even on an
+    instance that is open to read."""
+    if not is_authenticated(request):
+        raise HTTPException(401, "Not authenticated")
+    state = await asyncio.to_thread(presets.read_state)
+    backup = (state.get("system_backups") or {}).get(slug)
+    if not backup:
+        raise HTTPException(404, "No system prompt has been saved for this preset.")
+    return PresetSystemBackupOut(text=backup["text"], version=backup.get("version"), saved_at=_when(backup.get("at")))
 
 
 @router.post("/list", response_model=PresetListOut)

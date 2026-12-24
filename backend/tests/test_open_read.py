@@ -8,12 +8,14 @@ import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
 
 from vibonomics.api.auth import READ_METHODS
 from vibonomics.app import _api_app, create_app
 from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
-from vibonomics.orm import Balance
+from vibonomics.orm import Balance, Setting
+from vibonomics.presets import STATE_KEY
 
 LOGIN = {"password": "hunter2"}
 NOT_AUTHENTICATED = {"detail": "Not authenticated"}
@@ -112,6 +114,23 @@ def test_a_visitor_does_not_get_the_preset_catalogue(client):
     response = client.get("/api/presets/catalog")
     assert response.status_code == 200
     assert set(response.json()) == {"synced_at", "syncing", "error", "presets"}
+
+
+def test_a_visitor_does_not_get_a_saved_system_prompt(client):
+    backup = {"text": "MARKER-saved-prompt", "version": 3, "at": "2026-11-04T07:36:33+00:00"}
+    with session_scope() as session:
+        session.merge(Setting(key=STATE_KEY, value={"system_backups": {"my-tools": backup}}))
+    try:
+        refused = client.get("/api/presets/my-tools/system-backup")
+        assert refused.status_code == 401 and "MARKER" not in refused.text
+        assert "MARKER" not in client.get("/api/presets/state").text
+        owner = _logged_in(client).get("/api/presets/my-tools/system-backup")
+        assert owner.status_code == 200
+        assert (owner.json()["text"], owner.json()["version"]) == ("MARKER-saved-prompt", 3)
+        assert client.get("/api/presets/another/system-backup").status_code == 404
+    finally:
+        with session_scope() as session:
+            session.execute(delete(Setting).where(Setting.key == STATE_KEY))
 
 
 def test_the_read_only_post_is_open(client):
