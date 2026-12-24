@@ -527,6 +527,36 @@ def test_two_providers_with_one_management_key_are_counted_once_in_all_accounts(
     assert _get(client, provider_id=twin)["totals"]["cost"] == pytest.approx(3.5)  # chosen on its own, it is shown
 
 
+def test_a_provider_whose_management_key_was_removed_still_counts_as_the_same_account(client):
+    with session_scope() as session:
+        twin = _provider(session, "Key removed", mgmt=False)
+    _store(twin)  # the days it stored while it had one
+    both = _get(client)
+    assert both["totals"]["cost"] == pytest.approx(3.5)
+    assert both["today_usd"] == pytest.approx(0.3)
+
+
+def test_the_days_of_the_provider_that_is_still_synced_are_the_ones_counted(client):
+    with session_scope() as session:
+        stale = session.scalars(select(ProviderConfig).where(ProviderConfig.name == "Spend test")).one()
+        stale.mgmt_key_enc = None
+        fresh = _provider(session, "Same account, new row")
+    _store(fresh)
+    newer = [_raw("2026-11-02", "acme/m1", "Up1", 4.0, 10, 1_000, 100)]
+    usage.persist(fresh, usage.Account(aggregate=usage.parse_rows(newer)))
+    data = _get(client)
+    assert data["until"] == "2026-11-02"
+    assert data["totals"]["cost"] == pytest.approx(7.5)
+
+
+def test_the_window_of_one_key_ends_at_the_newest_day_of_the_account(client):
+    # hashC was last used on the first of the three days, the account on the last.
+    whole, one = _get(client, days=1), _get(client, days=1, key="hashC")
+    assert (one["since"], one["until"]) == (whole["since"], whole["until"]) == ("2026-11-01", "2026-11-01")
+    assert one["totals"]["cost"] == 0
+    assert _get(client, days=30, key="hashC")["totals"]["cost"] == pytest.approx(0.3)
+
+
 def test_providers_sharing_the_environment_management_key_are_one_account(client, monkeypatch):
     monkeypatch.setenv("VIBONOMICS_OPENROUTER_MGMT_KEY", "sk-or-mgmt-test-from-env")
     with session_scope() as session:

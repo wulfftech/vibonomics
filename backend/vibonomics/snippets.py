@@ -211,6 +211,15 @@ def _anthropic_root(ctx: SnippetContext) -> str | None:
     return url.removesuffix("/v1")
 
 
+def _openai_base(ctx: SnippetContext) -> str:
+    """The base URL for an OpenAI-style client, which adds ``/chat/completions`` to it.
+
+    A provider that speaks Anthropic's API has a base URL without ``/v1``, as Anthropic's own clients want it.
+    """
+    base = ctx.base_url.rstrip("/")
+    return base if _wire(ctx) != "anthropic" or base.endswith("/v1") else f"{base}/v1"
+
+
 def _is_anthropic_first_party(ctx: SnippetContext) -> bool:
     return _host(_anthropic_root(ctx)) == "api.anthropic.com"
 
@@ -280,7 +289,7 @@ def _ui_lines(ctx: SnippetContext) -> tuple[str, list[str], str]:
         return "Anthropic", [f"Anthropic API Key: {_placeholder(ctx)}", f"Model: {ctx.model_id}"], "anthropic"
     context, output, guessed = _window(ctx)
     lines = [
-        f"Base URL: {ctx.base_url}",
+        f"Base URL: {_openai_base(ctx)}",
         f"API Key: {_placeholder(ctx)}",
         f"Model ID: {ctx.model_id}",
         "Model Configuration:",
@@ -352,7 +361,7 @@ def _continue(ctx: SnippetContext) -> Snippet:
     elif _is_anthropic_first_party(ctx):
         provider, api_base = "anthropic", None
     else:
-        provider, api_base = "openai", ctx.base_url
+        provider, api_base = "openai", _openai_base(ctx)
     lines = [
         "name: Local Config",
         "version: 1.0.0",
@@ -628,7 +637,7 @@ def _aider(ctx: SnippetContext) -> Snippet:
             "anthropic": "https://aider.chat/docs/llms/anthropic.html",
         }.get(prefix, "https://aider.chat/docs/config/aider_conf.html")
     else:
-        lines = [f"model: {_yq(f'openai/{ctx.model_id}')}", f"openai-api-base: {_yq(ctx.base_url)}"]
+        lines = [f"model: {_yq(f'openai/{ctx.model_id}')}", f"openai-api-base: {_yq(_openai_base(ctx))}"]
         notes = (
             f'The openai/ prefix reads OPENAI_API_KEY: export OPENAI_API_KEY="${ctx.env_key}"; keep the key out of '
             "this file. Describe the model in .aider.model.metadata.json to silence context-size warnings."
@@ -733,7 +742,7 @@ def _zed(ctx: SnippetContext) -> Snippet:
             },
         }
         config = {
-            "language_models": {"openai_compatible": {pid: {"api_url": ctx.base_url, "available_models": [model]}}}
+            "language_models": {"openai_compatible": {pid: {"api_url": _openai_base(ctx), "available_models": [model]}}}
         }
         notes = (
             f"Zed reads the key from {zed_env} or the provider settings UI; never put keys in settings.json. Pick "
@@ -844,7 +853,7 @@ def _goose(ctx: SnippetContext) -> Snippet:
         "display_name": ctx.provider_name,
         "description": f"{ctx.provider_name} models",
         "api_key_env": ctx.env_key,
-        "base_url": f"{ctx.base_url}/chat/completions",
+        "base_url": f"{_openai_base(ctx)}/chat/completions",
         "models": [model],
         "supports_streaming": True,
         "requires_auth": True,
@@ -877,7 +886,7 @@ def _curl(ctx: SnippetContext) -> Snippet:
         request["provider"] = pin
     body = json.dumps(request).replace("'", "'\\''")
     content = (
-        f"curl {shlex.quote(ctx.base_url + '/chat/completions')} \\\n"
+        f"curl {shlex.quote(_openai_base(ctx) + '/chat/completions')} \\\n"
         f'  -H "Authorization: Bearer ${ctx.env_key}" \\\n'
         f'  -H "Content-Type: application/json" \\\n'
         f"  -d '{body}'\n"
@@ -901,7 +910,7 @@ def _python(ctx: SnippetContext) -> Snippet:
         "from openai import OpenAI\n"
         "\n"
         "client = OpenAI(\n"
-        f"    base_url={json.dumps(ctx.base_url)},\n"
+        f"    base_url={json.dumps(_openai_base(ctx))},\n"
         f"    api_key=os.environ[{json.dumps(ctx.env_key)}],\n"
         ")\n"
         "response = client.chat.completions.create(\n"

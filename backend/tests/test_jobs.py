@@ -403,6 +403,42 @@ async def test_a_refresh_with_a_working_catalogue_still_replaces_the_enrichment(
     assert _last_run("models").status == "ok"
 
 
+class _Adapter:
+    def __init__(self, offers: list[ModelOffer]) -> None:
+        self.offers = offers
+
+    async def fetch_models(self) -> list[ModelOffer]:
+        return self.offers
+
+
+async def _refresh(monkeypatch, provider_id: int, offers: list[ModelOffer]) -> ProviderConfig:
+    monkeypatch.setattr(jobs, "build_adapter", lambda cfg, ctx: _Adapter(offers))
+    monkeypatch.setattr(jobs, "_load_providers_and_settings", lambda: _enabled([provider_id]))
+    await jobs.run_job("models", "test", {provider_id})
+    with session_scope() as s:
+        provider = s.get(ProviderConfig, provider_id)
+        assert provider is not None
+        return provider
+
+
+async def test_an_empty_model_list_is_a_failure_that_keeps_the_stored_models_and_their_price_date(monkeypatch):
+    provider_id = _provider("answers with nothing")
+    good = await _refresh(monkeypatch, provider_id, [ModelOffer(model_id="m", name="M")])
+    assert good.last_refresh_status == "ok" and good.last_success_at == good.last_refresh_at
+
+    bad = await _refresh(monkeypatch, provider_id, [])
+
+    assert bad.last_refresh_status == "error" and "returned no models" in bad.last_refresh_message
+    assert bad.last_refresh_at > good.last_refresh_at
+    assert bad.last_success_at == good.last_success_at  # the prices are still the ones read then
+    with session_scope() as s:
+        assert s.scalars(select(Model).where(Model.provider_config_id == provider_id)).one().active
+
+
+async def test_a_provider_that_never_had_models_may_return_none(monkeypatch):
+    assert (await _refresh(monkeypatch, _provider("empty from the start"), [])).last_refresh_status == "ok"
+
+
 # ---- a provider saved while its kind is running --------------------------------------------------------------
 
 

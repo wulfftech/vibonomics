@@ -451,6 +451,29 @@ def _key_summaries(session: Session, scope: list[Any], ids: list[int], since: st
     return keys
 
 
+def _one_per_account(session: Session, accounts: list[AccountSummary], identity: dict[int, str | None]) -> list[int]:
+    """The providers to add up, one for each OpenRouter account: two that read the same one would count it twice.
+
+    They read the same account when they have one management key (every provider has, while it comes from the
+    environment), or when an API key is listed for both. The second still holds after a provider's management key is
+    removed, which leaves the days it had stored. The provider with the newest day, then the longest history, counts.
+    """
+    listed: dict[int, set[str]] = {}
+    for pid, digest in session.execute(select(UsageKey.provider_config_id, UsageKey.key_hash)):
+        listed.setdefault(pid, set()).add(digest)
+    ranked = sorted(accounts, key=lambda a: (a.first_date or "", a.id))
+    ranked.sort(key=lambda a: a.last_date or "", reverse=True)
+    ids: list[int] = []
+    seen: set[str] = set()
+    for account in ranked:
+        who = identity[account.id]
+        marks = listed.get(account.id, set()) | ({who} if who else set())
+        if marks.isdisjoint(seen):
+            ids.append(account.id)
+        seen |= marks
+    return sorted(ids)
+
+
 def summarize(session: Session, days: int, provider_id: int | None, key_hash: str | None) -> Summary:
     """Spend over the last ``days`` days of history for one account or all of them, and for one key or the whole."""
     providers = list(
@@ -472,26 +495,18 @@ def summarize(session: Session, days: int, provider_id: int | None, key_hash: st
         accounts.append(AccountSummary(p.id, p.name, mgmt_key is not None, synced, first, last))
         identity[p.id] = hashlib.sha256(mgmt_key.encode()).hexdigest() if mgmt_key else None
 
-    ids: list[int] = []
-    counted: set[str] = set()
-    for p in providers:
-        if provider_id is not None:
-            if p.id == provider_id:
-                ids.append(p.id)
-            continue
-        # Providers with one management key read one OpenRouter account, so summing them would count it twice.
-        # That includes every provider while the key comes from the environment. A provider with no key has none.
-        who = identity[p.id]
-        if who is not None:
-            if who in counted:
-                continue
-            counted.add(who)
-        ids.append(p.id)
+    if provider_id is not None:
+        ids = [p.id for p in providers if p.id == provider_id]
+    else:
+        ids = _one_per_account(session, accounts, identity)
     scope = [UsageDay.provider_config_id.in_(ids)] if ids else [false()]
     whole = [*scope, UsageDay.key_hash == ""]
     chosen = [*scope, UsageDay.key_hash == key_hash] if key_hash else whole
 
-    first, last = session.execute(select(func.min(UsageDay.date), func.max(UsageDay.date)).where(*chosen)).one()
+    first = session.scalar(select(func.min(UsageDay.date)).where(*chosen))
+    # The window ends at the account's newest day, also for one key: otherwise a key last used a month ago would show
+    # a week of a month ago as its last 7 days.
+    last = session.scalar(select(func.max(UsageDay.date)).where(*whole)) if first else None
     today, today_as_of = _today(session, ids, key_hash)
     if last is None:
         # The picker is built from the keys, so a key with no rows must not take it away (and the way back to all).

@@ -253,6 +253,8 @@ def _mark_provider(provider_id: int, status: str, message: str) -> None:
         cfg = s.get(ProviderConfig, provider_id)
         if cfg:
             cfg.last_refresh_at, cfg.last_refresh_status, cfg.last_refresh_message = now(), status, message
+            if status == "ok":
+                cfg.last_success_at = cfg.last_refresh_at
 
 
 def _total(i: float | None, o: float | None) -> float | None:
@@ -296,6 +298,8 @@ def persist_offers(provider_id: int, offers: list[ModelOffer], *, keep_catalogue
     ts = now()
     with session_scope() as s:
         existing = {m.model_id: m for m in s.scalars(select(Model).where(Model.provider_config_id == provider_id))}
+        if not offers and any(m.active for m in existing.values()):
+            raise FetchError("The provider returned no models; the ones already stored were kept")
         first_refresh = not existing
         seen: set[str] = set()
         for offer in offers:

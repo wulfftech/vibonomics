@@ -3155,7 +3155,10 @@ export interface components {
              * @description The provider's own batch API discount, for a direct offer
              */
             batch_discount?: number | null;
-            /** Prices As Of */
+            /**
+             * Prices As Of
+             * @description When the provider's prices were last read; a refresh that fails does not move it
+             */
             prices_as_of?: string | null;
             /**
              * Score

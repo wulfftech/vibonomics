@@ -49,7 +49,7 @@ def client(monkeypatch) -> TestClient:
     with session_scope() as session:
         session.execute(delete(ProviderConfig).where(ProviderConfig.name == PROVIDER))
         session.execute(delete(BenchmarkScore).where(BenchmarkScore.canonical_id.in_(canonicals)))
-        provider = ProviderConfig(type="openrouter", name=PROVIDER, enabled=True, last_refresh_at=REFRESHED)
+        provider = ProviderConfig(type="openrouter", name=PROVIDER, enabled=True, last_success_at=REFRESHED)
         session.add(provider)
         session.flush()
         for model_id, (price_in, price_out, score, extra) in MODELS.items():

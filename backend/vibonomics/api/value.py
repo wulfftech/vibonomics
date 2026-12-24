@@ -176,7 +176,9 @@ class ValueRow(BaseModel):
         "such a model is not eligible unless the request sets include_client_restricted",
     )
     batch_discount: float | None = Field(None, description="The provider's own batch API discount, for a direct offer")
-    prices_as_of: datetime | None = None
+    prices_as_of: datetime | None = Field(
+        None, description="When the provider's prices were last read; a refresh that fails does not move it"
+    )
     score: float | None = Field(None, description="The requested dimension's score, 0-100")
     scores: ScoresOut | None = None
     task_cost: float | None = Field(None, description="Estimated USD per task at the current price; 0 when free")
@@ -266,7 +268,7 @@ def _score(
         price_drop=bool(m.price_drop_since and m.price_drop_since >= disc_cut),
         client_restricted=(m.extra or {}).get("client_restricted") or None,
         batch_discount=_batch_discount(m),
-        prices_as_of=provider.last_refresh_at,
+        prices_as_of=provider.last_success_at,
         score=score,
         scores=ScoresOut(**sc.summary()) if sc else ScoresOut(),
         task_cost=_significant(cost) if cost is not None else None,

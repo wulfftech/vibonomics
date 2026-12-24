@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 import yaml
 
+from vibonomics.providers.anthropic import AnthropicAdapter
 from vibonomics.providers.base import ProviderSpec
 from vibonomics.providers.opencode import OpenCodeAdapter
 from vibonomics.snippets import Routing, Snippet, SnippetContext, generate
@@ -20,16 +21,8 @@ OPENROUTER = ProviderSpec(
     modelsdev_ids=("openrouter",),
     aider_prefix="openrouter",
 )
-ANTHROPIC = ProviderSpec(
-    type="anthropic",
-    name="Anthropic",
-    description="",
-    homepage="https://www.anthropic.com",
-    default_base_url="https://api.anthropic.com/v1",
-    wire="anthropic",
-    modelsdev_ids=("anthropic",),
-    aider_prefix="anthropic",
-)
+# The real one: its base URL has no /v1, which a made-up spec hid from the tests.
+ANTHROPIC = AnthropicAdapter.spec
 CUSTOM = ProviderSpec(
     type="custom-openai",
     name="Custom (OpenAI-compatible)",
@@ -243,6 +236,18 @@ def test_anthropic_native():
     goose = parse(s["goose"])
     assert goose["active_provider"] == "anthropic"
     assert goose["providers"]["anthropic"]["model"] == "claude-sonnet-5-5"
+
+
+@pytest.mark.parametrize("base", [None, "https://gateway.example.com/anthropic", "https://gateway.example.com/v1/"])
+def test_openai_style_snippets_for_anthropic_call_the_v1_path(base):
+    urls = {"base_url": base, "anthropic_base_url": base} if base else {}
+    s = by_id(generate(make_ctx(ANTHROPIC, "claude-sonnet-5-5", **urls)))
+    root = (base or "https://api.anthropic.com").rstrip("/").removesuffix("/v1")
+    assert f"curl {root}/v1/chat/completions " in s["curl"].content
+    assert f'base_url="{root}/v1",' in s["python"].content
+    if base:
+        assert parse(s["continue"])["models"][0]["apiBase"] == f"{root}/v1"
+        assert parse(s["goose"])["base_url"] == f"{root}/v1/chat/completions"
 
 
 def test_custom_openai_compatible():

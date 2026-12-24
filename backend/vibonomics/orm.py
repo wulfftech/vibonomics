@@ -69,6 +69,8 @@ class ProviderConfig(Base):
     last_refresh_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_refresh_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     last_refresh_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When the stored models and prices were last read; last_refresh_at moves on a failed refresh too.
+    last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

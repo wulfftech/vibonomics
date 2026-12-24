@@ -15,7 +15,18 @@ import respx
 
 from vibonomics.catalog.modelsdev import ModelsDevCatalog
 from vibonomics.http import FetchError
-from vibonomics.providers import cerebras, chutes, fireworks, groq, moonshot, nvidia, requesty, together, zai
+from vibonomics.providers import (
+    cerebras,
+    chutes,
+    custom_openai,
+    fireworks,
+    groq,
+    moonshot,
+    nvidia,
+    requesty,
+    together,
+    zai,
+)
 from vibonomics.providers.base import FetchContext, ResolvedProvider
 from vibonomics.settings_store import AppSettings
 
@@ -619,3 +630,29 @@ async def test_specs_are_complete():
         assert s.default_base_url.startswith("https://") and s.modelsdev_ids and s.keys_url
         assert s.balance_note
         assert not s.models_require_key  # every adapter here has a public price source
+
+
+# -- Custom endpoint ---------------------------------------------------------------------------
+
+
+@respx.mock
+async def test_a_custom_endpoints_prices_are_checked_and_decide_what_is_free(ctx):
+    def item(model_id: str, prompt, completion) -> dict:
+        return {"id": model_id, "pricing": {"prompt": prompt, "completion": completion}}
+
+    respx.get("http://proxy.test/v1/models").respond(
+        json={
+            "data": [
+                item("priced", "0.000001", "0.000002"),
+                item("unknown", "-1", "-1"),
+                item("nothing", "0", "0"),
+                item("house:free", "0.000001", "0.000002"),
+            ]
+        }
+    )
+    offers = by_id(await make(custom_openai.CustomOpenAIAdapter, ctx, base_url="http://proxy.test/v1").fetch_models())
+    assert (offers["priced"].price.input, offers["priced"].price.output) == (1.0, 2.0)
+    assert offers["priced"].pricing_source == "endpoint" and not offers["priced"].is_free
+    assert offers["unknown"].price.input is None and offers["unknown"].pricing_source != "endpoint"
+    assert offers["nothing"].is_free
+    assert not offers["house:free"].is_free  # by the price it reports, whatever its name says

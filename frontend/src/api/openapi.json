@@ -8147,7 +8147,8 @@
                 "type": "null"
               }
             ],
-            "title": "Prices As Of"
+            "title": "Prices As Of",
+            "description": "When the provider's prices were last read; a refresh that fails does not move it"
           },
           "score": {
             "anyOf": [
