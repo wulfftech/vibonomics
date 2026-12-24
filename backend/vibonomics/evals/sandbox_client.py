@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from weakref import WeakKeyDictionary
 
 import httpx
 
@@ -14,6 +15,15 @@ from ..sandbox.executor import ExecResult
 from ..settings_store import AppSettings
 
 log = logging.getLogger(__name__)
+
+# As many runs as the sidecar takes at once (``MAX_CONCURRENT`` in ``sandbox/server.py``). A run past that would wait
+# there with its time already running, and be given up on before it started.
+SIDECAR_SLOTS = 2
+_slots: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
+
+
+def _sidecar_slots() -> asyncio.Semaphore:
+    return _slots.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(SIDECAR_SLOTS))
 
 
 def mode_for(settings: AppSettings) -> str:
@@ -54,7 +64,7 @@ async def run_code(
         transport, base = sidecar_transport(url)
         try:
             limits = httpx.Timeout(timeout + 20, connect=10)
-            async with httpx.AsyncClient(timeout=limits, transport=transport) as client:
+            async with _sidecar_slots(), httpx.AsyncClient(timeout=limits, transport=transport) as client:
                 response = await client.post(
                     f"{base}/run",
                     json={"files": files, "command": command, "timeout": timeout, "cwd": cwd},

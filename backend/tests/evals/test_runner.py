@@ -621,7 +621,7 @@ async def test_ungraded_task_is_reported_and_left_out_of_scores(monkeypatch):
         note = run.summary["note"]
         assert runner.EXEC_DISABLED_NOTE in note
         assert "deterministic checks only" in note
-        assert "no judge score (1) are marked ungraded" in note
+        assert "no result to grade (1) are marked ungraded" in note
 
         own = own_test_scores(session)
         assert own[(provider_id, MODEL_ID)]["score"] == pytest.approx(100.0)
@@ -674,3 +674,138 @@ async def test_unparseable_judge_score_is_reported(monkeypatch, reply, reported)
         assert summary["score"] is None
         assert summary["ungraded"] == 1
         assert summary["assessment"] is None
+
+
+def _outcome(run_id: int) -> tuple[dict, dict[str, EvalResult]]:
+    with session_scope() as session:
+        run = session.get(EvalRun, run_id)
+        assert run.status == "done", run.error
+        results = {r.task_id: r for r in session.query(EvalResult).filter(EvalResult.run_id == run_id)}
+        session.expunge_all()
+        return run.summary, results
+
+
+@pytest.mark.asyncio
+async def test_a_coding_task_whose_tests_did_not_run_is_not_scored_by_the_judge_alone(monkeypatch):
+    from vibonomics.evals import sandbox_client
+    from vibonomics.sandbox.executor import ExecResult
+
+    async def unavailable(*args, **kwargs):
+        return ExecResult(None, "", "Sandbox unavailable: ConnectError: connection refused", False, 0)
+
+    monkeypatch.setattr(runner, "LLMClient", FakeClient)
+    monkeypatch.setattr(sandbox_client, "run_code", unavailable)
+    run_id, provider_id = _seed(task_ids=("instr-json", "agentic-fix-mean"))
+    await runner.execute(run_id)
+    summary, results = _outcome(run_id)
+    assert results["agentic-fix-mean"].status == "ungraded"
+    assert "connection refused" in results["agentic-fix-mean"].error
+    assert summary["targets"][f"{provider_id}|{MODEL_ID}"]["score"] == 100
+    assert "marked ungraded" in summary["note"]
+
+
+@pytest.mark.asyncio
+async def test_no_more_runs_go_to_the_sidecar_than_it_takes_at_once(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from vibonomics.evals import sandbox_client
+
+    running, most = 0, 0
+
+    async def answer(_request: httpx.Request) -> httpx.Response:
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.02)
+        running -= 1
+        return httpx.Response(200, json={"exit_code": 0, "stdout": "", "stderr": "", "duration_ms": 1})
+
+    transport = httpx.MockTransport(answer)
+    monkeypatch.setattr(sandbox_client, "mode_for", lambda settings: "sidecar")
+    monkeypatch.setattr(sandbox_client, "sidecar_transport", lambda url: (transport, "http://sandbox"))
+    monkeypatch.setattr(sandbox_client, "get_config", lambda: SimpleNamespace(sandbox_url="unix:///nowhere"))
+    runs = (sandbox_client.run_code({}, ["python", "x.py"], 5, _local_sandbox()) for _ in range(6))
+    assert [r.exit_code for r in await asyncio.gather(*runs)] == [0] * 6
+    assert most == sandbox_client.SIDECAR_SLOTS
+
+
+class CutOffClient(FakeClient):
+    """Every answer of the model under test stops at the token limit."""
+
+    async def chat(self, messages, tools=None):
+        reply = await super().chat(messages, tools)
+        if "exacting evaluator" not in str(messages[0].get("content")):
+            reply.finish_reason = "length"
+            reply.tool_calls = []
+        return reply
+
+
+@pytest.mark.asyncio
+async def test_an_answer_cut_off_at_the_token_limit_is_not_graded(monkeypatch):
+    monkeypatch.setattr(runner, "LLMClient", CutOffClient)
+    run_id, provider_id = _seed()
+    await runner.execute(run_id)
+    summary, results = _outcome(run_id)
+    assert {r.status for r in results.values()} == {"ungraded"}
+    assert "cut off" in results["instr-json"].error
+    assert summary["targets"][f"{provider_id}|{MODEL_ID}"]["score"] is None
+
+
+class JudgeFailsOnceClient(FakeClient):
+    """The judge answers its check, then times out on the first task and answers everything after."""
+
+    asked = 0
+
+    async def chat(self, messages, tools=None):
+        if "exacting evaluator" in str(messages[0].get("content")):
+            type(self).asked += 1
+            if type(self).asked == 2:
+                raise ChatError("The request failed: ReadTimeout")
+        return await super().chat(messages, tools)
+
+
+@pytest.mark.asyncio
+async def test_one_failed_judge_call_does_not_end_the_assessments_or_claim_the_judge_failed(monkeypatch):
+    monkeypatch.setattr(runner, "LLMClient", JudgeFailsOnceClient)
+    monkeypatch.setattr(JudgeFailsOnceClient, "asked", 0)
+    run_id, provider_id = _seed(task_ids=("agentic-fix-mean",))
+    await runner.execute(run_id)
+    summary, _results = _outcome(run_id)
+    assert summary["targets"][f"{provider_id}|{MODEL_ID}"]["assessment"] == "Handles small tasks correctly."
+    assert "judge_error" not in summary
+    assert "did not answer 1 of 2 requests" in summary["note"]
+    assert "deterministic checks only" not in summary["note"]
+
+
+class PaidFlakyClient(FakeClient):
+    """Its second round is rate limited once, after a first round that was paid for; the judge has a price too."""
+
+    limited = False
+
+    async def chat(self, messages, tools=None):
+        if "exacting evaluator" in str(messages[0].get("content")):
+            reply = await super().chat(messages, tools)
+            reply.input_tokens, reply.output_tokens, reply.cost_usd = 10, 5, 0.25
+            return reply
+        if any(m.get("role") == "tool" for m in messages) and not type(self).limited:
+            type(self).limited = True
+            raise ChatError("HTTP 429: Rate limit exceeded: free-models-per-min")
+        return await super().chat(messages, tools)
+
+
+@pytest.mark.asyncio
+async def test_the_cost_covers_the_attempts_that_were_run_again_and_the_judge(monkeypatch):
+    monkeypatch.setattr(runner, "RATE_LIMIT_BACKOFF", (0.0,))
+    monkeypatch.setattr(runner, "LLMClient", PaidFlakyClient)
+    monkeypatch.setattr(PaidFlakyClient, "limited", False)
+    run_id, _provider_id = _seed(task_ids=("tool-pick",))
+    await runner.execute(run_id)
+    summary, results = _outcome(run_id)
+    result = results["tool-pick"]
+    # 30/15 for the lost attempt, then 30/15 and 40/8; at 1 and 2 dollars a million
+    assert (result.status, result.input_tokens, result.output_tokens) == ("passed", 100, 38)
+    assert result.cost_usd == pytest.approx(176 / 1_000_000)
+    # the check before the run and the assessment after it
+    assert summary["judge"]["cost"] == pytest.approx(0.5)
+    assert summary["judge"]["tokens"] == 30

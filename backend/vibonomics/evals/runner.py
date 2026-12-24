@@ -53,6 +53,9 @@ _RATE_LIMITED = re.compile(r"HTTP 429|rate.?limit|too many requests", re.IGNOREC
 # Client id (the ``client_restricted`` flag a provider puts on a model) to the name to show.
 _CLIENT_NAMES = {"opencode": "OpenCode"}
 
+# A judge that has answered none of this many requests is not asked for the assessments as well.
+JUDGE_GIVE_UP = 3
+
 EXEC_DISABLED_NOTE = (
     "Code execution is disabled (Settings → Testing → sandbox). Coding tasks were graded from the transcript "
     "by the judge only."
@@ -234,6 +237,9 @@ async def _run(run_id: int) -> None:
         nonlocal done
         current = f"{target.name} · {task.id}"
         result: dict[str, Any] = {}
+        model = model_rows.get((target.provider_id, target.model_id))
+        spent = {"input_tokens": 0, "output_tokens": 0}
+        cost: float | None = None
         for attempt in range(len(RATE_LIMIT_BACKOFF) + 1):
             # The wait is outside the semaphore, so a rate-limited model does not hold a slot other models need.
             while (wait := target.cool_down_until - asyncio.get_running_loop().time()) > 0 and run_id not in _cancelled:
@@ -246,26 +252,28 @@ async def _run(run_id: int) -> None:
                     return
                 _update_progress(run_id, done, total, current)
                 result = await _run_task(task, target, settings, judge)
+            # An attempt that is run again was paid for all the same.
+            tokens = {kind: int(result.get(kind) or 0) for kind in spent}
+            spent = {kind: spent[kind] + tokens[kind] for kind in spent}
+            paid = result.get("cost_usd")
+            if paid is None:
+                paid = _priced(model, tokens["input_tokens"], tokens["output_tokens"])
+            if paid is not None:
+                cost = (cost or 0.0) + paid
             if attempt == len(RATE_LIMIT_BACKOFF) or not _rate_limited(result):
                 break
             target.cool_down_until = max(
                 target.cool_down_until, asyncio.get_running_loop().time() + RATE_LIMIT_BACKOFF[attempt]
             )
-        model = model_rows.get((target.provider_id, target.model_id))
         result.update(
             {
                 "provider_id": target.provider_id,
                 "model_id": target.model_id,
                 "canonical_id": model.canonical_id if model else None,
+                **spent,
+                "cost_usd": round(cost, 6) if cost is not None else None,
             }
         )
-        input_tokens = int(result.get("input_tokens") or 0)
-        output_tokens = int(result.get("output_tokens") or 0)
-        priced = model is not None and model.price_input is not None and model.price_output is not None
-        if result.get("cost_usd") is None and priced:
-            result["cost_usd"] = round(
-                (input_tokens * model.price_input + output_tokens * model.price_output) / 1_000_000, 6
-            )
         _store_result(run_id, result)
         status = result.get("status") or "error"
         summaries[target.key].append(
@@ -301,12 +309,8 @@ async def _run(run_id: int) -> None:
             items = summaries[target.key]
             scores = [item["score"] for item in items if item["score"] is not None]
             assessment = None
-            if judge is not None and scores and not judge.last_error:
-                try:
-                    assessment = await judge.assess(target.name, items)
-                except ChatError as exc:
-                    log.warning("Judge assessment failed: %s", exc)
-                    judge.last_error = str(exc)[:400]
+            if judge is not None and scores and not (_judge_is_down(judge) and judge.calls >= JUDGE_GIVE_UP):
+                assessment = await judge.assess(target.name, items)
             target_errored = sum(1 for item in items if item["status"] == "error")
             target_ungraded = sum(1 for item in items if item["status"] == "ungraded")
             errors += target_errored
@@ -321,14 +325,25 @@ async def _run(run_id: int) -> None:
                 "cost": _sum(run_id, target, "cost"),
                 "assessment": assessment,
             }
-        judge_error = judge_setup_error or (judge.last_error if judge is not None else None)
+        if judge is not None:
+            judge_row = model_rows.get((int(judge_provider_id), str(judge_model)))
+            judge_cost = judge.cost
+            if judge_cost is None:
+                judge_cost = _priced(judge_row, judge.input_tokens, judge.output_tokens)
+            summary["judge"] |= {"tokens": judge.input_tokens + judge.output_tokens, "cost": judge_cost}
+            if judge.failures and not _judge_is_down(judge):
+                notes.append(
+                    f"The judge did not answer {judge.failures} of {judge.calls} requests; those have no judge score "
+                    "or assessment."
+                )
+        judge_error = judge_setup_error or (judge.last_error if judge is not None and _judge_is_down(judge) else None)
         if judge_error:
             summary["judge_error"] = judge_error
             notes.append(("The judge model failed, so scoring used deterministic checks only. " + judge_error)[:600])
         if ungraded:
             notes.append(
-                f"Tasks with no test result and no judge score ({ungraded}) are marked ungraded and left out of "
-                "the scores."
+                f"Tasks with no result to grade ({ungraded}) are marked ungraded and left out of the scores; each says "
+                "why."
             )
         if errors:
             notes.append(f"Tasks that ended in an error ({errors}) are left out of the scores.")
@@ -353,6 +368,18 @@ async def _run(run_id: int) -> None:
                 run.error = run.error or "No task results were produced."
             run.finished_at = datetime.now(UTC)
     publish("evals.finished", {"run_id": run_id, "status": status})
+
+
+def _judge_is_down(judge: Judge) -> bool:
+    """It was asked, and answered nothing."""
+    return judge.calls > 0 and judge.failures == judge.calls
+
+
+def _priced(model: Model | None, input_tokens: int, output_tokens: int) -> float | None:
+    """What these tokens cost at the model's listed price, or None when it lists none."""
+    if model is None or model.price_input is None or model.price_output is None:
+        return None
+    return round((input_tokens * model.price_input + output_tokens * model.price_output) / 1_000_000, 6)
 
 
 def _update_progress(run_id: int, done: int, total: int, current: str | None) -> None:
@@ -511,6 +538,15 @@ async def _run_task_in_conversation(
     return outcome
 
 
+def _cut_off(target: Target) -> dict[str, Any]:
+    """The outcome of an answer that stopped at the token limit: the rest was never seen, so it has no grade."""
+    return {
+        "score": None,
+        "error": f"Not graded: the answer was cut off at {target.client.max_tokens} tokens. Raise Max output tokens "
+        "under Settings, Testing.",
+    }
+
+
 async def _chat(task: TaskDef, target: Target, usage: Usage, transcript: list[dict[str, Any]]) -> dict[str, Any]:
     messages: list[dict[str, Any]] = []
     if task.system:
@@ -520,6 +556,8 @@ async def _chat(task: TaskDef, target: Target, usage: Usage, transcript: list[di
     reply = await target.client.chat(messages)
     usage.add(reply)
     transcript.append({"role": "assistant", "content": reply.text, "tool_calls": tool_call_payload(reply.tool_calls)})
+    if reply.cut_off:
+        return _cut_off(target)
     score, detail = grade_answer(reply.text, task.check or {})
     return {"score": score, "check_score": score, "judge_notes": detail}
 
@@ -541,6 +579,8 @@ async def _tools(task: TaskDef, target: Target, usage: Usage, transcript: list[d
         )
         calls.extend({"name": c.name, "arguments": c.arguments, "error": c.error} for c in reply.tool_calls)
         messages.append(assistant_message(reply))
+        if reply.cut_off:
+            return _cut_off(target)
         if not reply.tool_calls:
             break
         for call in reply.tool_calls:
@@ -576,9 +616,11 @@ async def _agentic(
     max_steps = min(task.max_steps, int(settings.evals.max_steps))
     finished = False
     nudged = False
+    cut_off = False
     for _step in range(max_steps):
         reply = await target.client.chat(messages, list(task.tools))
         usage.add(reply)
+        cut_off = reply.cut_off
         transcript.append(
             {"role": "assistant", "content": reply.text, "tool_calls": tool_call_payload(reply.tool_calls)}
         )
@@ -606,7 +648,12 @@ async def _agentic(
         if finished:
             break
 
+    if cut_off and not finished:
+        return _cut_off(target)
     tests_note, check_score = await _grade_agentic(task, workspace, settings)
+    if check_score is None and task.test_count() and sandbox_client.mode_for(settings) != "disabled":
+        # The judge's opinion does not stand in for tests that were meant to run.
+        return {"score": None, "judge_notes": tests_note, "error": f"Not graded: {tests_note}"}
     judge_score: float | None = None
     judge_notes: str | None = None
     if judge is not None:

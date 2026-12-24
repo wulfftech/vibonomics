@@ -294,3 +294,33 @@ async def test_a_key_echoed_by_anthropic_never_reaches_the_error():
         await client.chat([{"role": "user", "content": "hi"}])
     await client.aclose()
     assert KEY not in str(caught.value)
+
+
+@pytest.mark.parametrize(("error", "sent"), [(httpx.ReadTimeout("slow"), 1), (httpx.ConnectTimeout("down"), 4)])
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_request_the_provider_may_have_billed_is_not_sent_again(monkeypatch, error, sent):
+    async def no_wait(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("vibonomics.evals.llm.asyncio.sleep", no_wait)
+    route = respx.post("https://example.test/v1/chat/completions").mock(side_effect=error)
+    client = LLMClient(ChatTarget(wire="openai", base_url="https://example.test/v1", model="m", headers={}))
+    with pytest.raises(ChatError, match=type(error).__name__):
+        await client.chat([{"role": "user", "content": "hi"}])
+    await client.aclose()
+    assert route.call_count == sent
+
+
+@pytest.mark.parametrize(
+    ("wire", "body"),
+    [("openai", {"choices": []}), ("openai", {"id": "x"}), ("anthropic", {"id": "x", "stop_reason": "end_turn"})],
+)
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_reply_without_an_answer_is_an_error_not_an_empty_answer(wire, body):
+    respx.post(url__startswith="https://example.test/v1/").mock(return_value=httpx.Response(200, json=body))
+    client = LLMClient(ChatTarget(wire=wire, base_url="https://example.test/v1", model="m", headers={}))
+    with pytest.raises(ChatError, match="no answer"):
+        await client.chat([{"role": "user", "content": "hi"}])
+    await client.aclose()

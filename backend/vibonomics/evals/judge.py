@@ -9,7 +9,7 @@ import re
 from asyncio import Lock
 from typing import Any
 
-from .llm import ChatError, LLMClient
+from .llm import ChatError, ChatReply, LLMClient
 from .suites import TaskDef
 
 log = logging.getLogger(__name__)
@@ -70,15 +70,28 @@ def _parse_score(raw: Any) -> float | None:
 class Judge:
     def __init__(self, client: LLMClient):
         self.client = client
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.cost: float | None = None  # as reported by the provider; None when it reports none
         self.last_error: str | None = None
+        self.calls = 0  # what it was asked to grade or assess, and how many of those it did not answer
+        self.failures = 0
         # One judge request at a time: registries and free models rate-limit parallel calls.
         self._lock = Lock()
+
+    async def _chat(self, messages: list[dict[str, Any]]) -> ChatReply:
+        reply = await self.client.chat(messages)
+        self.input_tokens += reply.input_tokens
+        self.output_tokens += reply.output_tokens
+        if reply.cost_usd is not None:
+            self.cost = (self.cost or 0.0) + reply.cost_usd
+        return reply
 
     async def probe(self) -> bool:
         """One tiny request before a run, so an unusable judge is reported immediately."""
         async with self._lock:
             try:
-                await self.client.chat(
+                await self._chat(
                     [
                         {"role": "system", "content": JUDGE_SYSTEM},
                         {"role": "user", "content": "Reply with the single word OK."},
@@ -130,12 +143,14 @@ class Judge:
             {"role": "user", "content": prompt},
         ]
         async with self._lock:
+            self.calls += 1
             for _attempt in range(2):
                 try:
-                    reply = await self.client.chat(messages)
+                    reply = await self._chat(messages)
                 except ChatError as exc:
                     log.warning("Judge request failed: %s", exc)
                     self.last_error = str(exc)[:400]
+                    self.failures += 1
                     return None, None
                 data = _parse_json(reply.text)
                 if data is None:
@@ -153,5 +168,6 @@ class Judge:
                     retry = 'The "score" must be a number from 0 to 10. Reply with the JSON object only.'
                 messages.append({"role": "assistant", "content": reply.text})
                 messages.append({"role": "user", "content": retry})
-            self.last_error = self.last_error or problem
+            self.last_error = problem
+            self.failures += 1
             return None, None

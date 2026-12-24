@@ -30,6 +30,10 @@ RETRIABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 conversation_id: ContextVar[str | None] = ContextVar("conversation_id", default=None)
 
 
+# The request never reached the provider, so sending it again cannot be billed twice.
+NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
 class ChatError(Exception):
     """A chat request failed in a way the operator should see."""
 
@@ -69,6 +73,11 @@ class ChatReply:
     latency_ms: int = 0
     finish_reason: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def cut_off(self) -> bool:
+        """The reply stopped at the token limit, so it is not the whole answer."""
+        return self.finish_reason in {"length", "max_tokens"}
 
 
 def _parse_arguments(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -136,7 +145,10 @@ class LLMClient:
         data, latency = await self._post(self._openai_url(), payload, self.target.headers)
         if isinstance(data.get("error"), dict) and "choices" not in data:
             raise ChatError(self._scrub(str(data["error"].get("message") or data["error"])))
-        choice = (data.get("choices") or [{}])[0]
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ChatError("The endpoint returned no answer")
+        choice = choices[0]
         message = choice.get("message") or {}
         text = _flatten_content(message.get("content"))
         calls: list[ToolCall] = []
@@ -190,6 +202,8 @@ class LLMClient:
         data, latency = await self._post(self._anthropic_url(), payload, self._anthropic_headers())
         if data.get("type") == "error":
             raise ChatError(self._scrub(str((data.get("error") or {}).get("message") or "Anthropic error")))
+        if not isinstance(data.get("content"), list):
+            raise ChatError("The endpoint returned no answer")
         text_parts: list[str] = []
         calls: list[ToolCall] = []
         for index, block in enumerate(data.get("content") or []):
@@ -229,7 +243,10 @@ class LLMClient:
             try:
                 response = await self._client.post(url, json=payload, headers=headers)
             except httpx.HTTPError as exc:
-                last_error = scrub_secrets(f"{type(exc).__name__}: {exc}", headers)
+                last_error = scrub_secrets(f"{type(exc).__name__}: {exc}".strip(": "), headers)
+                if not isinstance(exc, NOT_SENT):
+                    # The provider has the request and may bill it, so it is not sent again.
+                    raise ChatError(f"The request failed: {last_error}") from exc
                 if attempt == 3:
                     break
                 await asyncio.sleep(2 * (attempt + 1))
