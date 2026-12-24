@@ -14,7 +14,14 @@ from ..db import get_session
 from ..jobs import purge_unused_benchmark_rows
 from ..orm import BenchmarkScore, ProviderConfig
 from ..provider_service import provider_api_key
-from ..settings_store import AppSettings, BenchmarkSourceSettings, load_settings, save_settings
+from ..settings_store import (
+    AppSettings,
+    BenchmarkSourceSettings,
+    PresetSettings,
+    PresetsSettings,
+    load_settings,
+    save_settings,
+)
 from .auth import is_authenticated
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -139,6 +146,20 @@ def _out(session: Session, settings: AppSettings) -> SettingsOut:
     )
 
 
+def _visitor_presets(presets_: PresetsSettings) -> PresetsSettings:
+    """What the read-only page shows of each preset, and nothing else.
+
+    A preset's system prompt, block lists and template are the owner's. Built from the fields to show, so a field added
+    later is withheld until it is named here.
+    """
+    return PresetsSettings(
+        items=[
+            PresetSettings(slug=i.slug, adopted=i.adopted, profile=i.profile, dimension=i.dimension)
+            for i in presets_.items
+        ]
+    )
+
+
 @router.get("", response_model=SettingsOut)
 def get_settings(request: Request, session: Session = Depends(get_session)) -> SettingsOut:
     out = _out(session, load_settings(session))
@@ -146,6 +167,7 @@ def get_settings(request: Request, session: Session = Depends(get_session)) -> S
         # A visitor with no session sees which keys are set, never the end of one.
         for source in out.sources:
             source.key_hint = None
+        out.settings.presets = _visitor_presets(out.settings.presets)
     return out
 
 

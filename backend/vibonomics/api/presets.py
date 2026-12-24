@@ -387,9 +387,16 @@ def _plan_out(plan: Plan) -> PresetPlanOut:
 
 
 @router.get("/state", response_model=PresetStateOut)
-async def preset_state() -> PresetStateOut:
-    """What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance."""
-    return _state_out(await asyncio.to_thread(presets.read_state))
+async def preset_state(request: Request) -> PresetStateOut:
+    """What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.
+
+    A visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.
+    """
+    out = _state_out(await asyncio.to_thread(presets.read_state))
+    if not is_authenticated(request):
+        for slug in out.slugs.values():
+            slug.last_message = None
+    return out
 
 
 class PresetSystemBackupOut(BaseModel):

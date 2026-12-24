@@ -16,6 +16,7 @@ from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
 from vibonomics.orm import Balance, Setting
 from vibonomics.presets import STATE_KEY
+from vibonomics.settings_store import PresetSettings, PresetsSettings, load_settings, save_settings
 
 LOGIN = {"password": "hunter2"}
 NOT_AUTHENTICATED = {"detail": "Not authenticated"}
@@ -130,6 +131,39 @@ def test_a_visitor_does_not_get_a_saved_system_prompt(client):
         assert client.get("/api/presets/another/system-backup").status_code == 404
     finally:
         with session_scope() as session:
+            session.execute(delete(Setting).where(Setting.key == STATE_KEY))
+
+
+def test_a_visitor_gets_only_what_the_read_only_page_shows_of_a_preset(client):
+    item = PresetSettings(
+        enabled=True,
+        slug="shown",
+        profile="chat",
+        template_slug="MARKER-template",
+        guardrails={"system_prompt": "MARKER-prompt"},
+    )
+    with session_scope() as session:
+        before = load_settings(session)
+        secret = PresetsSettings(items=[item], blocked_models=["MARKER/*"], blocked_providers=["MARKER-host"])
+        save_settings(session, before.model_copy(update={"presets": secret}))
+        ran = {"status": "blocked", "message": "MARKER-message", "at": "2026-11-04T07:36:33+00:00", "slug": item.slug}
+        session.merge(Setting(key=STATE_KEY, value={"last": {item.slug: ran}}))
+    try:
+        seen = client.get("/api/settings")
+        state = client.get("/api/presets/state")
+        assert seen.status_code == 200 and "MARKER" not in seen.text + state.text
+        presets = seen.json()["settings"]["presets"]
+        assert presets["blocked_models"] == presets["blocked_providers"] == []
+        assert [(i["slug"], i["profile"]) for i in presets["items"]] == [(item.slug, "chat")]
+        assert state.json()["slugs"][item.slug]["last_status"] == "blocked"
+        _logged_in(client)
+        owner = client.get("/api/settings").json()["settings"]["presets"]
+        assert owner["items"][0]["guardrails"]["system_prompt"] == "MARKER-prompt"
+        assert owner["blocked_providers"] == ["MARKER-host"]
+        assert client.get("/api/presets/state").json()["slugs"][item.slug]["last_message"] == "MARKER-message"
+    finally:
+        with session_scope() as session:
+            save_settings(session, before)
             session.execute(delete(Setting).where(Setting.key == STATE_KEY))
 
 
