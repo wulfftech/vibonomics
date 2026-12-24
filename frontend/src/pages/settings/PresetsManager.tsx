@@ -86,6 +86,13 @@ export function PresetsManager() {
     );
   }, [savedItems, presets?.items]);
 
+  // The global blocklists apply to every preset, so an unsaved edit to them leaves none of them as saved.
+  const sharedUnsaved = useMemo(() => {
+    const saved = draft.query.data ? fullSettings(draft.query.data.settings).presets : undefined;
+    const lists = (of: Presets | undefined) => JSON.stringify([of?.blocked_models, of?.blocked_providers]);
+    return lists(saved) !== lists(presets);
+  }, [draft.query.data, presets]);
+
   const entry = selected === GLOBAL_KEY ? null : (entries.find((e) => e.slug === selected) ?? null);
   const inspected = entry !== null && entry.item === null && entry.catalog !== null ? entry.slug : '';
   const inspect = usePresetInspect(inspected, inspected !== '');
@@ -97,7 +104,8 @@ export function PresetsManager() {
   if (draft.query.isPending) {
     return <LoadingState />;
   }
-  if (draft.query.isError || draft.value === null || presets === undefined) {
+  // Only without any data: a failed background refresh must not take the form, and the edits in it, away.
+  if (draft.value === null || presets === undefined) {
     return (
       <ErrorState
         subject="the preset settings"
@@ -181,7 +189,12 @@ export function PresetsManager() {
         item={item}
         scoring={scoring}
         templates={templates}
-        unsaved={unsaved.has(entry.slug)}
+        unsaved={unsaved.has(entry.slug) || sharedUnsaved}
+        shared={
+          sharedUnsaved
+            ? { blocked_models: presets.blocked_models, blocked_providers: presets.blocked_providers }
+            : undefined
+        }
         last={state.data?.slugs[entry.slug]}
         update={update}
         onChange={(patch) =>

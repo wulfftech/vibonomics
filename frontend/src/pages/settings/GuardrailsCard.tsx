@@ -1,4 +1,4 @@
-import { Alert, Box, Card, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Alert, Box, Card, SimpleGrid, Stack, Title } from '@mantine/core';
 import type { GuardrailKey, PresetGuardrails } from '../../api/types';
 import {
   asGuardrails,
@@ -19,19 +19,16 @@ import {
 import { GuardrailRow } from './GuardrailRow';
 import { IgnoreField, NumberField, PromptField, QuantizationsField, RequireField } from './GuardrailFields';
 
-const INTRO =
-  "Limits for runaway agents. A client's own temperature or max_tokens overrides the preset; repetition_penalty is the lever that works.";
-
 const NUMBERS: { key: NumberKey; label: string; notes: string[] }[] = [
   {
     key: 'temperature',
     label: 'Temperature',
-    notes: ["DeepSeek's endpoint ignores it and the penalties in thinking mode."],
+    notes: [],
   },
   {
     key: 'max_tokens',
     label: 'Max tokens',
-    notes: ['Includes reasoning tokens, so a low cap truncates thinking.'],
+    notes: ['Includes reasoning tokens'],
   },
   {
     key: 'repetition_penalty',
@@ -109,28 +106,19 @@ export function GuardrailsCard({
     };
   };
 
-  const quantizations = row('quantizations', 'Quantizations', [
-    'Excludes every other precision, including unknown (often free and stealth models).',
-  ]);
+  const quantizations = row('quantizations', 'Quantizations');
   const ignore = row('ignore', 'Ignored providers');
   const requireRow = row('require_parameters', 'Require parameters', [
     'Requests fail if no endpoint supports every parameter; updates that would cause that are blocked.',
   ]);
-  const prompt = row('system_prompt', 'System prompt', [
-    'Sent as a system message on every update. The old text is backed up.',
-  ]);
+  const prompt = row('system_prompt', 'System prompt');
 
   return (
     <Card withBorder padding="md">
       <Stack gap="md">
-        <Stack gap={4}>
-          <Title order={3} size="h5">
-            Guardrails
-          </Title>
-          <Text size="sm" c="dimmed">
-            {INTRO}
-          </Text>
-        </Stack>
+        <Title order={3} size="h5">
+          Guardrails
+        </Title>
         {Object.keys(problems).length > 0 && (
           <Alert color="red" variant="light" py="xs">
             Some settings need a valid value. Save and Preview stay off until fixed, or set to Leave or Remove.

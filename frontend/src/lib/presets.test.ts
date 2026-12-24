@@ -3,6 +3,7 @@ import { PRESET_DEFAULTS, type CatalogPreset } from '../api/types';
 import {
   itemSlug,
   matchesSearch,
+  newNameProblem,
   openRouterModelUrl,
   openRouterPresetUrl,
   presetEntries,
@@ -194,5 +195,13 @@ describe('matchesSearch', () => {
     expect(matchesSearch(entry, 'CODING')).toBe(true);
     expect(matchesSearch(entry, 'nomics-fa')).toBe(true);
     expect(matchesSearch(entry, 'slow')).toBe(false);
+  });
+});
+
+describe('newNameProblem, length', () => {
+  const none = new Set<string>();
+  it('refuses a name whose slug is longer than the backend keeps', () => {
+    expect(newNameProblem('a'.repeat(53), none, none)).toBeNull();
+    expect(newNameProblem('a'.repeat(54), none, none)).toBe('Use a shorter name: 53 characters at most');
   });
 });

@@ -231,6 +231,32 @@ describe('AdoptPresetModal', () => {
     expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
   });
 
+  it('cannot be closed while the preset is being adopted, so the answer is never missed', async () => {
+    serve({ items: [item({ slug: 'vibonomics-other', enabled: false })], catalog: [HAND_MADE] });
+    const user = userEvent.setup();
+    renderSection('/presets/my-tools');
+    const serveNow = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'api/presets/adopt') {
+        await held;
+      }
+      return serveNow(url, init);
+    });
+    const dialog = await startAdopting(user);
+    await user.click(await dialog.findByRole('checkbox', { name: 'I have read these keys' }));
+    await user.click(dialog.getByRole('button', { name: 'Adopt this preset' }));
+    await waitFor(() => expect(calls('api/presets/adopt')).toHaveLength(1));
+
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Adopt my-tools' })).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Adopt my-tools' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Adopt…' })).toBeNull();
+  });
+
   it('keeps an adopted preset when other edits are saved afterwards, so it is not handed back', async () => {
     serve({
       items: [item({ slug: 'vibonomics-other', enabled: false })],

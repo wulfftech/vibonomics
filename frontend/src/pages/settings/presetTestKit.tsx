@@ -312,9 +312,9 @@ export function serve(opts: ServeOptions = {}): World {
  * a test chooses one by setting that first.
  */
 // Annotated because the inferred type reaches into node_modules by a path that is not portable.
-export function renderSection(path = '/presets'): RenderResult {
+export function renderSection(path = '/presets'): RenderResult & { client: QueryClient } {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={client}>
       <MantineProvider>
         <MemoryRouter initialEntries={[path]}>
@@ -327,6 +327,7 @@ export function renderSection(path = '/presets'): RenderResult {
       </MantineProvider>
     </QueryClientProvider>,
   );
+  return { ...page, client };
 }
 
 export const calls = (url: string, method?: string) =>

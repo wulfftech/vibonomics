@@ -324,7 +324,7 @@ async def test_the_startup_catch_up_waits_for_the_lock_the_scheduled_sync_takes(
     _state(timedelta(days=2))
     entered: list[bool] = []
 
-    def load_inputs(slug, draft=None):
+    def load_inputs(slug, draft=None, shared=None):
         entered.append(True)
         raise presets.PresetDisabled("stop here")
 

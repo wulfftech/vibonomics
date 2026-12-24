@@ -14,7 +14,7 @@ export function RefreshSection() {
   if (query.isPending) {
     return <LoadingState />;
   }
-  if (query.isError || value === null) {
+  if (value === null) {
     return (
       <ErrorState
         subject="the settings"

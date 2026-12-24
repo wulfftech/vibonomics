@@ -134,6 +134,23 @@ describe('ProvidersSection: testing an existing provider', () => {
     await waitFor(() => expect(testedBody()).toEqual({ base_url: '', options: {} }));
   });
 
+  it('says that saving another host clears the stored keys, and nothing while the host stays', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit Kimi' }));
+    const field = form.getByLabelText('Base URL');
+    const warning = 'Another host: saving clears the stored keys.';
+
+    await user.clear(field);
+    await user.type(field, 'https://gateway.example/v2');
+    expect(form.queryByText(warning)).toBeNull();
+    await user.clear(field);
+    await user.type(field, 'https://other.example/v1');
+    expect(form.getByText(warning)).toBeInTheDocument();
+  });
+
   it('tests the Base URL as typed, trimmed', async () => {
     serve();
     const user = userEvent.setup();
@@ -319,7 +336,6 @@ describe('ProvidersSection: enabling, the rows and the deep link', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     const form = within(await screen.findByRole('dialog', { name: 'Edit Kimi' }));
     expect(form.queryByRole('switch', { name: 'Enabled' })).toBeNull();
-    expect(form.getByText('Keys are encrypted at rest and never shown again.')).toBeInTheDocument();
     await user.click(form.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(

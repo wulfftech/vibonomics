@@ -5113,6 +5113,22 @@ def test_a_model_is_costed_by_the_cheapest_endpoint_the_preset_can_pin_not_by_it
     assert plan["pick"]["model_id"] != "acme/best"  # at $3.40 it is no longer the best value
 
 
+def test_unsaved_global_blocklists_are_previewed_with_the_settings_and_not_kept(client):
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(), blocked_providers=["wafer"])
+    saved = _saved_presets(client)
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        body = {"settings": saved, "blocked_providers": ["cheap"]}
+        response = client.post("/api/presets/plan", json=body)
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert plan["draft"] is True
+    best = next(c for c in [*plan["picks"], *plan["runners_up"]] if c["model_id"] == "acme/best")
+    assert best["task_cost"] == pytest.approx(3.4)  # the cheap endpoint is out, as saving the list would have it
+    assert client.get("/api/settings").json()["settings"]["presets"]["blocked_providers"] == ["wafer"]
+
+
 def test_the_cost_limit_applies_to_the_price_of_what_gets_pinned(client):
     _give_endpoints("acme/best", CHEAP_AND_DEAR)
     _items(_item(max_task_cost=0.10), blocked_providers=["cheap"])

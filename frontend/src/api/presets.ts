@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from './client';
 import { keys } from './keys';
-import type { AppSettings, PresetPlan, PresetSettings } from './types';
+import type { AppSettings, FullSettings, PresetPlan, PresetSettings } from './types';
+
+/** The blocklists every preset shares. */
+export type SharedBlocklists = Pick<FullSettings['presets'], 'blocked_models' | 'blocked_providers'>;
 
 /** Is this the answer a visitor gets: the catalogue holds preset configs, which are not for visitors. */
 export function isUnauthorized(error: unknown): boolean {
@@ -41,13 +44,14 @@ export function useSyncPresets() {
 
 /**
  * The dry run: reads from OpenRouter, ranks the models, writes nothing. `slug` plans the saved preset. `settings`
- * previews that preset's unsaved settings, so a change can be tried before it is kept; a plan made that way cannot be
- * applied.
+ * previews that preset's unsaved settings, with the unsaved global blocklists when those are given too, so a change can
+ * be tried before it is kept; a plan made that way cannot be applied.
  */
 export function usePresetPlan() {
   return useMutation({
-    mutationFn: (body: { slug: string } | { settings: PresetSettings }): Promise<PresetPlan> =>
-      api.post('/api/presets/plan', { body }),
+    mutationFn: (
+      body: { slug: string } | ({ settings: PresetSettings } & Partial<SharedBlocklists>),
+    ): Promise<PresetPlan> => api.post('/api/presets/plan', { body }),
   });
 }
 

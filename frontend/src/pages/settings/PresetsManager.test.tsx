@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keys } from '../../api/keys';
 import {
   calls,
   fetchMock,
@@ -101,6 +102,43 @@ describe('Presets page preview and apply', () => {
     expect(calls('api/settings', 'PUT')).toHaveLength(0);
   });
 
+  it('counts an unsaved global blocklist as unsaved: Apply is off, and the preview is made with it', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Preview' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply this plan' })).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: /Global settings/ }));
+    await user.type(await screen.findByRole('combobox', { name: 'Blocked providers' }), 'deepinfra{Enter}');
+    await user.click(screen.getByRole('button', { name: /vibonomics-best-value/ }));
+
+    expect(await screen.findByText(/Unsaved changes: save to apply/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply this plan' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(2));
+    expect(sentTo('api/presets/plan')).toMatchObject({
+      settings: { slug: SLUG },
+      blocked_models: [],
+      blocked_providers: ['deepinfra'],
+    });
+  });
+
+  it('keeps the form, and the edits in it, when a background refresh of the settings fails', async () => {
+    serve();
+    const user = userEvent.setup();
+    const { client } = renderSection();
+    await editMinimumScore(user, '80');
+    const serveNow = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === 'api/settings' ? Promise.reject(new Error('offline')) : serveNow(url, init),
+    );
+    await act(() => client.refetchQueries({ queryKey: keys.settings }));
+    expect(client.getQueryState(keys.settings)?.status).toBe('error');
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
+    expect(screen.queryByText(/Could not load/)).toBeNull();
+  });
+
   it('asks for a preview again once the previewed changes are saved, before it will apply', async () => {
     serve({ items: [item({ enabled: false })] });
     const user = userEvent.setup();
@@ -183,6 +221,28 @@ describe('Presets page save', () => {
     const order = fetchMock.mock.calls.map(([u, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${u}`);
     expect(order.indexOf('PUT api/settings')).toBeLessThan(order.indexOf('POST api/presets/plan'));
     expect(order.indexOf('POST api/presets/plan')).toBeLessThan(order.indexOf('POST api/presets/apply'));
+  });
+
+  it('still writes to OpenRouter when the page is left while the plan is made', async () => {
+    serve();
+    const user = userEvent.setup();
+    const { unmount } = renderSection();
+    await editMinimumScore(user, '80');
+    const serveNow = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'api/presets/plan') {
+        await held;
+      }
+      return serveNow(url, init);
+    });
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls('api/presets/plan')).toHaveLength(1));
+    unmount();
+    release();
+    await waitFor(() => expect(calls('api/presets/apply')).toHaveLength(1));
+    expect(sentTo('api/presets/apply')).toEqual({ slug: SLUG, digest: 'abc123' });
   });
 
   it('only saves, and sends nothing to OpenRouter, while writing is switched off', async () => {

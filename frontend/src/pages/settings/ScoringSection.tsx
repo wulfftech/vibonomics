@@ -77,7 +77,7 @@ export function ScoringSection() {
   if (query.isPending) {
     return <LoadingState />;
   }
-  if (query.isError || value === null) {
+  if (value === null) {
     return (
       <ErrorState
         subject="the settings"

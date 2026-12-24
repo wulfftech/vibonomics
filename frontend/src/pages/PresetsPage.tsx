@@ -1,4 +1,4 @@
-import { Code, Stack, Text, Title } from '@mantine/core';
+import { Stack, Title } from '@mantine/core';
 import { useCanChange } from '../api/system';
 import { PresetsReadOnly } from './presets/PresetsReadOnly';
 import { PresetsManager } from './settings/PresetsManager';
@@ -12,19 +12,9 @@ export function PresetsPage() {
   const canChange = useCanChange();
   return (
     <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={1} size="h2">
-          Presets
-        </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          OpenRouter presets that follow the best score per dollar. Use <Code>@preset/name</Code> as the model.
-        </Text>
-        {canChange && (
-          <Text size="sm" c="dimmed" maw="65ch">
-            Vibonomics only writes presets it created or you adopted, and never deletes one.
-          </Text>
-        )}
-      </Stack>
+      <Title order={1} size="h2">
+        Presets
+      </Title>
       {canChange ? <PresetsManager /> : <PresetsReadOnly />}
     </Stack>
   );

@@ -1636,6 +1636,16 @@ export interface components {
             slug?: string | null;
             /** @description Settings for one preset to preview in place of the saved ones, to try them out; its own slug names the preset. Nothing is saved, and a plan made from them cannot be applied. */
             settings?: components["schemas"]["PresetSettings"] | null;
+            /**
+             * Blocked Models
+             * @description With `settings`: the global model blocklist to preview with
+             */
+            blocked_models?: string[] | null;
+            /**
+             * Blocked Providers
+             * @description With `settings`: the global provider blocklist to preview with
+             */
+            blocked_providers?: string[] | null;
         };
         /** PresetPlanOut */
         PresetPlanOut: {

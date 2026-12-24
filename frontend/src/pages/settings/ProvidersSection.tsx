@@ -98,6 +98,16 @@ function optionString(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
+/** The scheme and host a base URL names, as the server compares them; the text itself while it is not a URL yet. */
+function originOf(url: string | null | undefined, fallback: string): string {
+  const text = (url ?? '').trim() || fallback;
+  try {
+    return new URL(text).origin;
+  } catch {
+    return text;
+  }
+}
+
 /** The add/edit form for one provider. Secrets are never shown; empty means "keep". */
 function ProviderForm({
   provider,
@@ -129,6 +139,10 @@ function ProviderForm({
 
   const save = provider === null ? create : update;
   const baseUrlMissing = type.custom && baseUrl.trim() === '';
+  const dropsKeys =
+    provider !== null &&
+    (provider.api_key_set || provider.mgmt_key_set || provider.extra_key_set) &&
+    originOf(baseUrl, type.default_base_url) !== originOf(provider.base_url, type.default_base_url);
   const optionMissing = type.options.some((o) => o.required && (options[o.key] ?? '').trim() === '');
 
   const optionPayload = () =>
@@ -197,9 +211,11 @@ function ProviderForm({
         label="Base URL"
         required={type.custom}
         description={
-          type.custom
-            ? 'The OpenAI-compatible endpoint, ending in /v1 or equivalent.'
-            : 'Optional override; leave empty for the default.'
+          dropsKeys
+            ? 'Another host: saving clears the stored keys.'
+            : type.custom
+              ? 'The OpenAI-compatible endpoint, ending in /v1 or equivalent.'
+              : 'Optional override; leave empty for the default.'
         }
         placeholder={type.custom ? 'https://example.com/v1' : type.default_base_url}
         value={baseUrl}
@@ -262,9 +278,6 @@ function ProviderForm({
           onChange={setExtraKey}
         />
       )}
-      <Text size="xs" c="dimmed" mt={-8}>
-        Keys are encrypted at rest and never shown again.
-      </Text>
       {type.options.map((option) => (
         <TextInput
           key={option.key}
@@ -551,14 +564,9 @@ export function ProvidersSection() {
 
   return (
     <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={2} size="h3">
-          Providers
-        </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          A key adds live model lists, balances and testing.
-        </Text>
-      </Stack>
+      <Title order={2} size="h3">
+        Providers
+      </Title>
 
       <Group justify="flex-end">
         <Button

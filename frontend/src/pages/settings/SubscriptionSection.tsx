@@ -1,4 +1,5 @@
-import { Anchor, Button, Card, Code, Group, Stack, Switch, Text, Title, Tooltip } from '@mantine/core';
+import { Anchor, Button, Card, Code, Group, Modal, Stack, Switch, Text, Title, Tooltip } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { Check, Copy, X } from 'lucide-react';
 import { useState } from 'react';
@@ -51,11 +52,11 @@ export function SubscriptionSection() {
   if (claude.isPending) {
     return <LoadingState />;
   }
-  if (claude.isError) {
+  if (claude.data === undefined) {
     return (
       <ErrorState
         subject="the Claude subscription"
-        message={`${claude.error.message} Retry, or reload the page.`}
+        message={`${claude.error?.message ?? 'No answer from the server.'} Retry, or reload the page.`}
         onRetry={() => void claude.refetch()}
         retrying={claude.isFetching}
       />
@@ -76,20 +77,43 @@ function SubscriptionBody({
   clear: ReturnType<typeof useClearClaudeSnapshot>;
 }) {
   const [revealed, setRevealed] = useState(false);
+  const [rotateOpen, rotateModal] = useDisclosure(false);
   const usage = claudeUsage(data.snapshot, providers);
   const settingsJson = JSON.stringify({ statusLine: { type: 'command', command: data.statusline_command } }, null, 2);
   const shown = (text: string) => (revealed ? text : maskToken(text, data.ingest_token));
 
+  const rotateNow = () => {
+    rotateModal.close();
+    rotate.mutate(undefined, {
+      onSuccess: () =>
+        notifications.show({
+          message: 'Ingest token replaced. Update your status line command.',
+          color: 'green',
+        }),
+      onError: (error) =>
+        notifications.show({
+          message: `Could not replace the ingest token: ${error.message} The old one still works; try again.`,
+          color: 'red',
+        }),
+    });
+  };
+
   return (
     <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={2} size="h3">
-          Claude subscription
-        </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          Pro and Max have no dollar balance: a 5-hour and a weekly window.
-        </Text>
-      </Stack>
+      <Modal opened={rotateOpen} onClose={rotateModal.close} title="Rotate the ingest token?" centered>
+        <Text size="sm">Status lines with the old token stop sending usage. It cannot be restored.</Text>
+        <Group justify="flex-end" mt="lg">
+          <Button variant="default" onClick={rotateModal.close}>
+            Cancel
+          </Button>
+          <Button color="red" onClick={rotateNow}>
+            Rotate token
+          </Button>
+        </Group>
+      </Modal>
+      <Title order={2} size="h3">
+        Claude subscription
+      </Title>
 
       <Card withBorder padding="md">
         <Stack gap="md">
@@ -147,9 +171,6 @@ function SubscriptionBody({
               <Text size="sm" fw={500}>
                 1. Find your settings file
               </Text>
-              <Text size="sm" c="dimmed">
-                Create it if it does not exist.
-              </Text>
               <Code block>
                 {`Windows  C:\\Users\\<you>\\.claude\\settings.json\nmacOS    /Users/<you>/.claude/settings.json\nLinux    /home/<you>/.claude/settings.json`}
               </Code>
@@ -193,24 +214,7 @@ function SubscriptionBody({
             </Stack>
           </Disclosure>
           <Group gap="xs">
-            <Button
-              variant="default"
-              loading={rotate.isPending}
-              onClick={() => {
-                rotate.mutate(undefined, {
-                  onSuccess: () =>
-                    notifications.show({
-                      message: 'Ingest token replaced. Update your status line command.',
-                      color: 'green',
-                    }),
-                  onError: (error) =>
-                    notifications.show({
-                      message: `Could not replace the ingest token: ${error.message} The old one still works; try again.`,
-                      color: 'red',
-                    }),
-                });
-              }}
-            >
+            <Button variant="default" loading={rotate.isPending} onClick={rotateModal.open}>
               Rotate ingest token
             </Button>
             <Anchor href={data.docs_url} target="_blank" rel="noreferrer" size="sm">

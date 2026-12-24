@@ -1,4 +1,5 @@
 import { Alert, Stack } from '@mantine/core';
+import type { SharedBlocklists } from '../../api/presets';
 import type { ReactNode } from 'react';
 import type { FullSettings, PresetSettings, PresetSlugState } from '../../api/types';
 import { hasGuardrailProblems, livePreset, type PresetEntry } from '../../lib/presets';
@@ -17,6 +18,7 @@ export function PresetEditor({
   scoring,
   templates,
   unsaved,
+  shared,
   last,
   update,
   onChange,
@@ -29,6 +31,8 @@ export function PresetEditor({
   templates: TemplateSource;
   /** The settings differ from what is saved, or were never saved. */
   unsaved: boolean;
+  /** The global blocklists, when it is those that are not saved. */
+  shared?: SharedBlocklists;
   last: PresetSlugState | undefined;
   update: PresetUpdate;
   onChange: (patch: Partial<PresetSettings>) => void;
@@ -53,7 +57,7 @@ export function PresetEditor({
         onChange={(guardrails) => onChange({ guardrails })}
       />
       {saveBar}
-      <PresetPreview item={item} unsaved={unsaved} update={update} canPreview={canPreview} />
+      <PresetPreview item={item} unsaved={unsaved} shared={shared} update={update} canPreview={canPreview} />
       <LastRun slug={entry.slug} last={last} />
       {/* Last and quiet: it is the one action here that takes the preset away, so it sits apart from Save. */}
       <StopManaging slug={entry.slug} adopted={item.adopted} created={!entry.notCreated} onConfirm={onStop} />

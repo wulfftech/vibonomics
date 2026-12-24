@@ -6,6 +6,9 @@ export * from './guardrails';
 /** The prefix every preset Vibonomics writes starts with; it is how the backend knows a preset is its own. */
 export const PRESET_PREFIX = 'vibonomics-';
 
+/** The longest slug the backend keeps, prefix included. */
+const SLUG_MAX = 64;
+
 /** The slug a typed name becomes, as the backend makes it: lower case, hyphenated, prefixed. Empty for no name. */
 export function presetSlug(name: string): string {
   const base = name
@@ -79,6 +82,9 @@ export function newNameProblem(
   const slug = presetSlug(name);
   if (name.trim() !== '' && slug === '') {
     return 'Use letters or numbers in the name';
+  }
+  if (slug.length > SLUG_MAX) {
+    return `Use a shorter name: ${SLUG_MAX - PRESET_PREFIX.length} characters at most`;
   }
   if (taken.has(slug)) {
     return 'Vibonomics already manages a preset with this name';

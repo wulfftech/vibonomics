@@ -144,9 +144,6 @@ export function PresetsReadOnly() {
           Couldn&apos;t read what each preset points at ({state.error.message}). Reload to retry.
         </Text>
       )}
-      <Text size="sm" c="dimmed" maw="65ch">
-        &ldquo;Points at&rdquo; is the lead model only. Log in for the full lineup and settings.
-      </Text>
     </Stack>
   );
 }

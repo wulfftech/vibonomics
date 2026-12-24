@@ -4,10 +4,27 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-const MAX_WORDS = 20;
+const MAX_WORDS = 16;
 
 // "file:first words of the text" → why it may run long. Keep this list short.
-const ALLOWED: Record<string, string> = {};
+const ALLOWED: Record<string, string> = {
+  'components/shell/host.ts:No password is set': 'a security warning, with what it exposes',
+  'components/ModelDetailsModal.tsx:Only the X client.': 'why a call would fail',
+  'components/models/cells.tsx:Only X can call this free model': 'why a call would fail',
+  'components/models/columns.ts:Score per $ of one task': 'column definition, with its range',
+  'components/models/columns.ts:The composite of the benchmark scores': 'column definition, with its range',
+  'components/models/columns.ts:Cost of one task': 'column definition',
+  'components/models/columns.ts:Input, output and cached-input prices': 'column definition, with its unit',
+  './presets.ts:Score points per dollar of one task': 'the unit of a figure two pages scale differently',
+  './routing.ts:Sends a provider block': 'the consequence of a choice',
+  'pages/settings/GuardrailsCard.tsx:Some settings need a valid value': 'an error to fix',
+  'pages/settings/LiveSystemPrompt.tsx:Has a system prompt.': 'the consequence of adopting',
+  'pages/settings/PresetForm.tsx:If every model is free': 'the consequence of a switch',
+  'pages/settings/SubscriptionSection.tsx:Nothing received yet.': 'names the step to take',
+  'pages/settings/SubscriptionSection.tsx:The command holds an ingest token': 'a secret on screen',
+  'pages/settings/SubscriptionSection.tsx:To show monthly credit spend': 'names the step to take',
+  'pages/settings/TestingSection.tsx:Runs model-written code': 'the consequence of a risky choice',
+};
 
 function allowedBy(key: string, line: string): boolean {
   const cut = key.indexOf(':');

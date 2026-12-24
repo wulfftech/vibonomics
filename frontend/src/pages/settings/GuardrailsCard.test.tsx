@@ -28,9 +28,6 @@ describe('GuardrailsCard what it shows', () => {
     setup();
     await show();
     expect(await screen.findByRole('heading', { name: 'Guardrails' })).toBeInTheDocument();
-    expect(screen.getByText(/Limits for runaway agents\./)).toHaveTextContent(
-      /repetition_penalty is the lever that works\./,
-    );
     for (const label of LABELS) {
       expect(modeOf(label)).toBe('leave');
     }
@@ -40,12 +37,9 @@ describe('GuardrailsCard what it shows', () => {
     expect(requireSwitch()).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Quantizations' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Ignored providers' })).toBeDisabled();
-    expect(screen.getByText(/DeepSeek's endpoint ignores it and the penalties in thinking mode/)).toBeInTheDocument();
-    expect(screen.getByText(/Includes reasoning tokens, so a low cap truncates thinking/)).toBeInTheDocument();
+    expect(screen.getByText('Includes reasoning tokens')).toBeInTheDocument();
     expect(screen.getByText(/1\.0 is off; 1\.05 to 1\.15 is typical/)).toBeInTheDocument();
-    expect(screen.getByText(/including unknown \(often free and stealth models\)/)).toBeInTheDocument();
     expect(screen.getByText(/updates that would cause that are blocked/)).toBeInTheDocument();
-    expect(screen.getByText(/The old text is backed up/)).toBeInTheDocument();
     // nothing is unsaved yet
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
   });

@@ -15,21 +15,24 @@ import { PassthroughBlock } from './PresetParts';
  */
 function AdoptBody({
   slug,
+  adopt,
   onClose,
   onAdopted,
 }: {
   slug: string;
+  adopt: ReturnType<typeof useAdoptPreset>;
   onClose: () => void;
   onAdopted: (item: PresetSettings) => void;
 }) {
   const inspect = useInspectPreset();
-  const adopt = useAdoptPreset();
   const [read, setRead] = useState(false);
   const { mutate: inspectPreset } = inspect;
+  const { reset: resetAdopt } = adopt;
 
   useEffect(() => {
+    resetAdopt();
     inspectPreset(slug);
-  }, [inspectPreset, slug]);
+  }, [inspectPreset, resetAdopt, slug]);
 
   const inspectAgain = () => {
     setRead(false);
@@ -124,7 +127,7 @@ function AdoptBody({
         </Alert>
       )}
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="default" disabled={adopt.isPending} onClick={onClose}>
           Cancel
         </Button>
         <Button loading={adopt.isPending} disabled={blocked || !read} onClick={confirm}>
@@ -135,7 +138,11 @@ function AdoptBody({
   );
 }
 
-/** Opens on a preset made by hand. The body mounts, and so inspects the preset anew, each time it opens. */
+/**
+ * Opens on a preset made by hand. The body mounts, and so inspects the preset anew, each time it opens. It stays open
+ * while the adoption runs: closed early, the page would not hear of the adopted preset, and its next save would hand
+ * the preset back.
+ */
 export function AdoptPresetModal({
   slug,
   opened,
@@ -147,9 +154,17 @@ export function AdoptPresetModal({
   onClose: () => void;
   onAdopted: (item: PresetSettings) => void;
 }) {
+  const adopt = useAdoptPreset();
   return (
-    <Modal opened={opened} onClose={onClose} title={`Adopt ${slug}`} size="lg" centered>
-      <AdoptBody slug={slug} onClose={onClose} onAdopted={onAdopted} />
+    <Modal
+      opened={opened}
+      onClose={() => !adopt.isPending && onClose()}
+      closeButtonProps={{ disabled: adopt.isPending }}
+      title={`Adopt ${slug}`}
+      size="lg"
+      centered
+    >
+      <AdoptBody slug={slug} adopt={adopt} onClose={onClose} onAdopted={onAdopted} />
     </Modal>
   );
 }

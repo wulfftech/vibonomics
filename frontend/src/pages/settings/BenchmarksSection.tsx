@@ -155,7 +155,7 @@ export function BenchmarksSection() {
   if (query.isPending) {
     return <LoadingState />;
   }
-  if (query.isError || value === null) {
+  if (value === null) {
     return (
       <ErrorState
         subject="the settings"
@@ -183,14 +183,9 @@ export function BenchmarksSection() {
 
   return (
     <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={2} size="h3">
-          Benchmarks
-        </Title>
-        <Text size="sm" c="dimmed" maw="65ch">
-          Check each source&apos;s licence before enabling it.
-        </Text>
-      </Stack>
+      <Title order={2} size="h3">
+        Benchmarks
+      </Title>
 
       <Group justify="flex-end">
         <Button variant="default" leftSection={<ListChecks size={16} />} onClick={() => setReviewing(true)}>

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from .. import events, presets, settings_store
 from ..http import FetchError
 from ..presets import Applied, Candidate, Plan
-from ..settings_store import GuardrailKey, PresetSettings
+from ..settings_store import BLOCK_LIST_MAX, BlockEntry, GuardrailKey, PresetSettings
 from .auth import is_authenticated
 
 router = APIRouter(prefix="/api/presets", tags=["presets"])
@@ -230,6 +230,12 @@ class PresetPlanIn(BaseModel):
         None,
         description="Settings for one preset to preview in place of the saved ones, to try them out; its own slug "
         "names the preset. Nothing is saved, and a plan made from them cannot be applied.",
+    )
+    blocked_models: list[BlockEntry] | None = Field(
+        None, max_length=BLOCK_LIST_MAX, description="With `settings`: the global model blocklist to preview with"
+    )
+    blocked_providers: list[BlockEntry] | None = Field(
+        None, max_length=BLOCK_LIST_MAX, description="With `settings`: the global provider blocklist to preview with"
     )
 
 
@@ -443,7 +449,8 @@ async def preset_plan(body: PresetPlanIn | None = None) -> PresetPlanOut:
     draft = body.settings
     slug = draft.slug if draft is not None else str(body.slug)
     try:
-        plan = await presets.make_plan(slug, draft=draft)
+        shared = {"blocked_models": body.blocked_models, "blocked_providers": body.blocked_providers}
+        plan = await presets.make_plan(slug, draft=draft, shared={k: v for k, v in shared.items() if v is not None})
     except presets.PresetNotConfigured as exc:
         raise HTTPException(404, str(exc)) from exc
     return _plan_out(plan)

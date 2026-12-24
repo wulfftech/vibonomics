@@ -1,4 +1,5 @@
 import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import type { SharedBlocklists } from '../../api/presets';
 import type { PresetSettings, PresetSlugState } from '../../api/types';
 import { ErrorState } from '../../components/DataState';
 import { dateTime, relativeTime } from '../../lib/format';
@@ -13,12 +14,15 @@ import { isWritable, plannedSlug, type PresetUpdate } from './usePresetUpdate';
 export function PresetPreview({
   item,
   unsaved,
+  shared,
   update,
   canPreview = true,
 }: {
   item: PresetSettings;
   /** The settings differ from what is saved, or are not saved at all: they can be previewed, not applied. */
   unsaved: boolean;
+  /** The global blocklists, when it is those that are not saved. */
+  shared?: SharedBlocklists;
   update: PresetUpdate;
   /** False while the settings hold something that cannot be sent, such as a guardrail that is Set but empty. */
   canPreview?: boolean;
@@ -35,20 +39,15 @@ export function PresetPreview({
     <Card withBorder padding="md">
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
-          <Stack gap={0}>
-            <Title order={3} size="h4">
-              Preview
-            </Title>
-            <Text size="sm" c="dimmed">
-              What the next update would write. Nothing is sent until Apply, Save with writing on, or the schedule.
-            </Text>
-          </Stack>
+          <Title order={3} size="h4">
+            Preview
+          </Title>
           <Group gap="xs">
             <Button
               variant="default"
               loading={plan.isPending && asked}
               disabled={!canPreview}
-              onClick={() => update.preview(item, unsaved)}
+              onClick={() => update.preview(item, unsaved, shared)}
             >
               Preview
             </Button>

@@ -1377,13 +1377,16 @@ def load_access() -> tuple[str, str | None, dict[str, Any]]:
         return base, key, _load_state(s)
 
 
-def load_inputs(slug: str, draft: PresetSettings | None = None) -> Inputs:
+def load_inputs(slug: str, draft: PresetSettings | None = None, shared: dict[str, list[str]] | None = None) -> Inputs:
     """What a plan for ``slug`` needs from this instance.
 
     ``draft`` stands in for the saved item, to try settings out; it is the only way to plan a preset that is not saved.
+    ``shared`` holds global blocklists that stand in for the saved ones, and counts only with a draft.
     """
     with session_scope() as s:
         settings = load_settings(s)
+        if draft is not None and shared:
+            settings.presets = settings.presets.model_copy(update=shared)
         preset = draft if draft is not None else settings.presets.item(slug)
         if preset is None:
             raise PresetNotConfigured(f"{slug} is not one of the presets Vibonomics manages.")
@@ -1489,12 +1492,18 @@ def _percent(better: float, worse: float) -> int:
     return round((better / worse - 1) * 100) if worse > 0 else 0
 
 
-async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettings | None = None) -> Plan:
+async def make_plan(
+    slug: str,
+    inputs: Inputs | None = None,
+    draft: PresetSettings | None = None,
+    shared: dict[str, list[str]] | None = None,
+) -> Plan:
     """What the next update of ``slug`` would do. Reads from OpenRouter, writes nothing.
 
-    ``draft`` previews settings that are not saved. Applying never uses one: it always plans from what is saved.
+    ``draft`` previews settings that are not saved, with the global blocklists in ``shared``. Applying never uses one:
+    it always plans from what is saved.
     """
-    inputs = inputs or await asyncio.to_thread(load_inputs, slug, draft)
+    inputs = inputs or await asyncio.to_thread(load_inputs, slug, draft, shared)
     cfg = inputs.preset
     plan = Plan(
         slug=cfg.slug,

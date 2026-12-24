@@ -107,16 +107,18 @@ export function useSettingsDraft(keys: SettingsSectionKey[], fields: OwnedFields
         [key]: only === undefined ? value[key] : { ...latest[key], ...owned(value[key], only) },
       });
     }
-    save.mutate(
-      { settings: merged, benchmark_keys: options.benchmarkKeys ?? {}, revision: query.data.revision },
-      {
-        onSuccess: () => {
+    // mutateAsync, so that what follows a save still happens when the page is left while it runs. The hook reports a
+    // failure.
+    save
+      .mutateAsync({ settings: merged, benchmark_keys: options.benchmarkKeys ?? {}, revision: query.data.revision })
+      .then(
+        () => {
           setDraft(null);
           options.onSaved?.();
           notifications.show({ message: 'Saved', color: 'green' });
         },
-      },
-    );
+        () => undefined,
+      );
   };
 
   return {

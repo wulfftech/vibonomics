@@ -4187,6 +4187,40 @@
               }
             ],
             "description": "Settings for one preset to preview in place of the saved ones, to try them out; its own slug names the preset. Nothing is saved, and a plan made from them cannot be applied."
+          },
+          "blocked_models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Models",
+            "description": "With `settings`: the global model blocklist to preview with"
+          },
+          "blocked_providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Providers",
+            "description": "With `settings`: the global provider blocklist to preview with"
           }
         },
         "type": "object",

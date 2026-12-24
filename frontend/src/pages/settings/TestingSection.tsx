@@ -71,7 +71,7 @@ export function TestingSection() {
   if (query.isPending) {
     return <LoadingState />;
   }
-  if (query.isError || value === null || query.data === undefined) {
+  if (value === null || query.data === undefined) {
     return (
       <ErrorState
         subject="the settings"

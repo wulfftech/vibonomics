@@ -18,14 +18,9 @@ export function GlobalPresetSettings({
 }) {
   return (
     <Stack gap="lg">
-      <Stack gap={4}>
-        <Title order={2} size="h4">
-          Global settings
-        </Title>
-        <Text size="sm" c="dimmed">
-          Apply to every preset. Each preset can block more.
-        </Text>
-      </Stack>
+      <Title order={2} size="h4">
+        Global settings
+      </Title>
       <Card withBorder padding="md">
         <Stack gap="md">
           <Text size="sm">{BLOCKLIST_HELP}</Text>
