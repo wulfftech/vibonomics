@@ -178,6 +178,22 @@ def client(monkeypatch) -> TestClient:
     get_config.cache_clear()
 
 
+def _price(model_id: str, price_in: float, price_out: float) -> None:
+    with session_scope() as session:
+        model = session.query(Model).filter_by(model_id=model_id).one()
+        model.price_input, model.price_output = price_in, price_out
+
+
+def _close_rival() -> None:
+    """acme/steady about 5% behind what acme/best costs on its cheapest endpoint, which is what best is ranked at."""
+    _price("acme/steady", 0.084, 0.3675)
+
+
+def _dear_rival() -> None:
+    """acme/steady too dear to win, whichever of acme/best's endpoints is the one left to pin."""
+    _price("acme/steady", 0.5, 2.0)
+
+
 def _preset(
     slug: str, config: dict[str, Any], version: int = 1, system_prompt: str | None = None, **data: Any
 ) -> dict[str, Any]:
@@ -566,6 +582,7 @@ def test_a_preset_that_is_already_right_is_unchanged(client):
 
 
 def test_a_slightly_better_model_does_not_unseat_the_current_one(client):
+    _close_rival()
     _own()
     current = {"model": "acme/steady", "provider": {"allow_fallbacks": True}}
     with respx.mock(assert_all_called=False) as router:
@@ -1097,6 +1114,7 @@ def _tested_well(model_id: str = "acme/steady", tasks: int = 5) -> None:
     Blended with the benchmarks that earns it a composite near 65, below acme/best's 80; taken as it stands it
     is 94, which puts it ahead of acme/best despite costing 5% more.
     """
+    _close_rival()
     canonical = _canonical(model_id)
     with session_scope() as session:
         provider = session.scalars(select(ProviderConfig).where(ProviderConfig.name == PROVIDER)).one()
@@ -2079,7 +2097,11 @@ def test_a_model_whose_every_known_endpoint_is_blocked_is_left_out_but_one_with_
     assert excluded.models == 1
     assert excluded.providers == ["Broken", "DeepInfra", "Novita", "Slow", "Wafer"]
     # one endpoint left is enough to keep it
-    assert _ranked_with(providers=everything[:-1])[0] == ["acme/best", "acme/steady", "acme/pricey"]
+    spared = [name for name in everything if name != "deepinfra"]
+    assert _ranked_with(providers=spared)[0] == ["acme/best", "acme/steady", "acme/pricey"]
+    # but not one with no price, which no preset could pin
+    ranked, excluded = _ranked_with(providers=everything[:-1])
+    assert ranked == ["acme/steady", "acme/pricey"] and excluded.models == 1
     # and a block that matches no provider the model has touches nothing
     ranked, excluded = _ranked_with(providers=["nobody"])
     assert ranked == ["acme/best", "acme/steady", "acme/pricey"] and excluded == Excluded()
@@ -4100,6 +4122,7 @@ def test_a_model_with_no_provider_data_is_left_unpinned_as_it_always_was_whateve
 
 
 def test_a_managed_quantization_list_filters_the_pins_and_is_written(client):
+    _dear_rival()
     _settings(guardrails={"quantizations": ["bf16"]})
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, None)
@@ -4201,6 +4224,7 @@ def _live_with(rows: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
 
 
 def test_a_plan_whose_live_endpoints_no_longer_pass_the_managed_quantization_is_refused_as_unservable(client):
+    _dear_rival()
     _settings(guardrails={"quantizations": ["bf16"]})  # the stored copy has wafer/bf16, which is what gets pinned
     live = _live_with([("wafer/bf16", {"quantization": "fp8"}), ("novita/fp4", {"quantization": "fp4"})])
     with respx.mock(assert_all_called=False) as router:
@@ -4216,11 +4240,13 @@ def test_a_plan_whose_live_endpoints_no_longer_pass_the_managed_quantization_is_
 
 
 def test_the_live_check_uses_the_filters_the_plan_will_write_even_when_the_owner_does_not_manage_them(client):
+    _dear_rival()
     _own_as(KEY)
-    live_preset = {"model": "acme/best", "provider": {"ignore": ["wafer", "novita", "deepinfra", "slow"]}}
+    # the stored copy has wafer/bf16, so that is pinned; the live listing no longer serves anything at bf16
+    live_preset = {"model": "acme/best", "provider": {"quantizations": ["bf16"]}}
     with respx.mock(assert_all_called=False) as router:
         _remote(router, SLUG, live_preset, version=2)
-        _live_listing(router)
+        _live_listing(router, _live_with([("wafer/bf16", {"quantization": "fp8"})]))
         plan = _plan(client)
     assert plan["valid"] is False and [c["check"] for c in _errors(plan)] == ["served"]
 
@@ -4362,6 +4388,7 @@ def test_the_paid_fallback_does_nothing_when_a_paid_model_is_already_listed(clie
 
 
 def test_the_paid_fallback_keeps_a_paid_model_already_listed_over_a_near_tie(client):
+    _close_rival()
     _own_as(KEY)  # a preset that is already on the account is only planned for when Vibonomics made it
     _add_free("acme/free2:free")
     _settings(include_free=True, max_models=2, paid_fallback=True)
@@ -4775,3 +4802,64 @@ def test_a_write_that_lands_in_another_workspace_is_not_claimed(client):
     assert OTHER_WORKSPACE in response.json()["detail"] and WORKSPACE in response.json()["detail"]
     assert client.get("/api/presets/state").json()["owned"] == []
     assert _slug_state(client)["last_status"] == "failed"
+
+
+# ---- the price of the endpoints that get pinned ---------------------------------------------------------------
+
+CHEAP_AND_DEAR = [("cheap/fp8", 0.1, 0.4), ("dear/fp8", 5.0, 20.0)]  # $0.068 and $3.40 for one task
+
+
+def test_a_model_is_costed_by_the_cheapest_endpoint_the_preset_can_pin_not_by_its_listed_price(client):
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(), blocked_providers=["cheap"])
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    best = next(c for c in [*plan["picks"], *plan["runners_up"]] if c["model_id"] == "acme/best")
+    assert best["task_cost"] == pytest.approx(3.4)
+    assert plan["pick"]["model_id"] != "acme/best"  # at $3.40 it is no longer the best value
+
+
+def test_the_cost_limit_applies_to_the_price_of_what_gets_pinned(client):
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(max_task_cost=0.10), blocked_providers=["cheap"])
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert "acme/best" not in [c["model_id"] for c in [*plan["picks"], *plan["runners_up"]]]
+    assert "dear/fp8" not in json.dumps(plan["config"])
+
+
+def test_a_provider_above_the_cost_limit_is_not_pinned_as_a_fallback_either(client):
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(max_task_cost=0.10))
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert plan["config"]["model"] == "acme/best"
+    assert plan["config"]["provider"]["only"] == ["cheap/fp8"]
+
+
+def test_the_cost_limit_sees_the_filters_the_live_template_adds(client):
+    # The ranking cannot see the template's allow-list: only the dear endpoint is left once the plan reads it.
+    _give_endpoints("acme/best", CHEAP_AND_DEAR)
+    _items(_item(max_task_cost=0.10, template_slug="my-tools"))
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        _remote(router, "my-tools", {"model": "other/model", "provider": {"only": ["dear", "steady"]}}, version=3)
+        _give_endpoints("acme/steady", [("steady/fp8", 0.105, 0.42)])
+        plan = _plan(client)
+    assert plan["config"]["model"] == "acme/steady"
+    assert "dear/fp8" not in json.dumps(plan["config"])
+    assert any("acme/best" in w and "can be pinned" in w for w in plan["warnings"])
+
+
+def test_a_shared_provider_above_the_limit_for_another_listed_model_is_not_listed(client):
+    _give_endpoints("acme/best", [("shared/fp8", 0.1, 0.4), ("best-only/fp8", 0.11, 0.41)])
+    _give_endpoints("acme/steady", [("shared/fp8", 5.0, 20.0), ("steady-only/fp8", 0.105, 0.42)])
+    _items(_item(max_task_cost=0.10, max_models=2))
+    with respx.mock(assert_all_called=False) as router:
+        _remote(router, SLUG, None)
+        plan = _plan(client)
+    assert plan["config"]["models"] == ["acme/best", "acme/steady"]
+    assert plan["config"]["provider"]["only"] == ["best-only/fp8", "steady-only/fp8"]

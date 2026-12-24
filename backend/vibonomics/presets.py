@@ -37,7 +37,7 @@ import logging
 import math
 import re
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
@@ -302,6 +302,48 @@ def own_tests_preferred(settings: AppSettings, preset: PresetSettings) -> bool:
     return settings.scoring.prefer_own_tests if preset.prefer_own_tests is None else preset.prefer_own_tests
 
 
+def _priced(endpoints: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The endpoints a preset could name at all: a tag, and a price to cost it by."""
+    return [e for e in endpoints if e.get("tag") and e.get("input") is not None and e.get("output") is not None]
+
+
+def _endpoint_cost(ep: dict[str, Any], task: Task) -> float | None:
+    """What one task costs on one endpoint, with its own cache-read price; one that lists none is costed uncached."""
+    cache = ep.get("cache_read")
+    return task_cost(ep.get("input"), ep.get("output"), cache if isinstance(cache, int | float) else None, task)
+
+
+def _pinnable(
+    endpoints: list[dict[str, Any]],
+    task: Task,
+    provider_block: dict[str, Any],
+    cfg: PresetSettings,
+    *,
+    allow: Sequence[str] = (),
+    blocked: Sequence[str] = (),
+    need: Sequence[str] = (),
+    cap: int | None = None,
+) -> list[dict[str, Any]]:
+    """Every endpoint of a model that the preset could pin, cheapest for one task first.
+
+    Those that take what the owner sets come first; when none does, the others are returned, as ``_pin_for`` pins them.
+    """
+    common: dict[str, Any] = {"allow": allow, "blocked": blocked, "max_cost": cfg.max_task_cost}
+    limit = max(len(endpoints), 1)
+    return choose_endpoints(
+        endpoints, task, provider_block, limit, require_params=need, max_tokens=cap, **common
+    ) or choose_endpoints(endpoints, task, provider_block, limit, **common)
+
+
+def _value_at(cost: float, is_free: bool, score: float, task: Task, free_cost: float) -> float | None:
+    """Score points per dollar for one task; a free model is valued at the assumed cost of one."""
+    return value_of(score, task_cost(free_cost, free_cost, free_cost, task) if is_free else cost)
+
+
+def _best_first(c: Candidate) -> tuple[float, float, float, str]:
+    return (-c.value, -c.score, c.task_cost, c.model_id)
+
+
 def rank(
     session: Session,
     settings: AppSettings,
@@ -311,6 +353,8 @@ def rank(
 ) -> tuple[list[Candidate], Task, str]:
     """The OpenRouter models that pass ``preset``'s filters and blocklists, best value first.
 
+    A model is costed at the cheapest endpoint the preset could pin, since that is what a request pays; its listed price
+    stands only when no endpoint data says otherwise. ``max_task_cost`` and ``min_value`` apply to that cost.
     ``excluded`` collects what the blocklists removed from models that passed everything else, so the plan can say
     what they cost it. A model with endpoint data whose every endpoint is blocked is out; one with no endpoint data
     is not, because nothing says its providers are blocked.
@@ -323,6 +367,9 @@ def rank(
     # Only a value the owner manages narrows the ranking here: the live preset is not read until the plan, which
     # filters the endpoints by whatever it finds there.
     quantizations, ignored = _lowered(preset.guardrails.quantizations), _lowered(preset.guardrails.ignore)
+    managed = {"quantizations": list(quantizations), "ignore": list(ignored)}
+    values = preset.guardrails.set_values()
+    asked: dict[str, Any] = {"need": [k for k in NEEDS_SUPPORT if k in values], "cap": values.get("max_tokens")}
     dropped: set[str] = set()
     skipped: set[str] = set()
     unserved: set[str] = set()
@@ -342,15 +389,19 @@ def rank(
         cost = task_cost(m.price_input, m.price_output, m.price_cache_read, task, m.is_free)
         if score is None or cost is None or score < cfg.min_score:
             continue
+        endpoints = [e for e in (m.extra or {}).get("endpoints") or [] if isinstance(e, dict)]
+        usable = _pinnable(endpoints, task, managed, cfg, blocked=blocked_providers, **asked)
+        # One a blocklist alone takes out is still costed without it, to be counted as left out by the blocklist.
+        costed = usable or _pinnable(endpoints, task, managed, cfg, **asked)
+        if costed:
+            cost = costed[0]["task_cost"]
         if cfg.max_task_cost is not None and cost > cfg.max_task_cost:
             continue
-        value_cost = task_cost(free_cost, free_cost, free_cost, task) if m.is_free else cost
-        value = value_of(score, value_cost)
+        value = _value_at(cost, bool(m.is_free), score, task, free_cost)
         if value is None or not math.isfinite(value):
             continue
         if cfg.min_value is not None and value < cfg.min_value:
             continue
-        endpoints = [e for e in (m.extra or {}).get("endpoints") or [] if isinstance(e, dict)]
         if blocked_models and _blocked_by((m.model_id, m.canonical_id), blocked_models):
             dropped.add(m.model_id)
             continue
@@ -369,6 +420,10 @@ def rank(
         ):
             unserved.add(m.model_id)
             continue
+        if _priced(endpoints) and not usable:
+            if costed:
+                dropped.add(m.model_id)  # the blocklist left it no endpoint that a preset could name
+            continue  # it has endpoints, and none the preset could pin is within its limits
         found = Candidate(
             model_id=m.model_id,
             name=m.name,
@@ -386,7 +441,38 @@ def rank(
     if excluded is not None:
         excluded.models, excluded.providers = len(dropped), sorted(skipped)
         excluded.unserved = sorted(unserved)
-    return sorted(best.values(), key=lambda c: (-c.value, -c.score, c.task_cost, c.model_id)), task, profile_id
+    return sorted(best.values(), key=_best_first), task, profile_id
+
+
+def reprice(
+    candidates: list[Candidate],
+    task: Task,
+    provider_block: dict[str, Any],
+    cfg: PresetSettings,
+    free_cost: float,
+    **filters: Any,
+) -> tuple[list[Candidate], list[str]]:
+    """``candidates`` costed again under the filters the plan will really pin with, best value first.
+
+    The ranking knows only what the settings manage. The live preset and the template add their own, which can leave a
+    model a dearer endpoint, or none at all. The second value names the models left out because nothing can be pinned.
+    """
+    kept: list[Candidate] = []
+    out: list[str] = []
+    for c in candidates:
+        usable = _pinnable(c.endpoints, task, provider_block, cfg, **filters)
+        if not usable:
+            if _priced(c.endpoints):
+                out.append(c.model_id)
+            else:
+                kept.append(c)
+            continue
+        cost = usable[0]["task_cost"]
+        value = _value_at(cost, c.is_free, c.score, task, free_cost)
+        if value is None or not math.isfinite(value) or (cfg.min_value is not None and value < cfg.min_value):
+            continue
+        kept.append(replace(c, task_cost=cost, value=value))
+    return sorted(kept, key=_best_first), out
 
 
 def choose_endpoints(
@@ -400,6 +486,7 @@ def choose_endpoints(
     blocked: Sequence[str] = (),
     require_params: Sequence[str] = (),
     max_tokens: int | None = None,
+    max_cost: float | None = None,
 ) -> list[dict[str, Any]]:
     """The cheapest endpoints for one task that the preset's own provider filters would still let through.
 
@@ -409,7 +496,7 @@ def choose_endpoints(
 
     ``require_params`` skips an endpoint whose stored parameters lack one of them, and ``max_tokens`` one whose output
     cap is below it. An endpoint stored without that data (before it was kept, or not listed) is not skipped: unknown
-    is not a failure.
+    is not a failure. ``max_cost`` skips one that costs more than that for the task.
 
     Each endpoint is costed with its own cache-read price. One that lists none is costed as uncached: the model's
     listed price is the best endpoint's, and an endpoint without a cache would be ranked ahead on a discount it does
@@ -441,9 +528,8 @@ def choose_endpoints(
             or cap_below(ep.get("max_completion_tokens"), max_tokens)
         ):
             continue
-        cache = ep.get("cache_read")
-        cost = task_cost(price_in, price_out, cache if isinstance(cache, int | float) else None, task)
-        if cost is None:
+        cost = _endpoint_cost(ep, task)
+        if cost is None or (max_cost is not None and cost > max_cost):
             continue
         seen.add(tag)
         uptime = ep.get("uptime_1d")
@@ -1245,6 +1331,11 @@ async def list_presets(base: str, key: str, owned: list[str]) -> list[dict[str, 
     return sorted(found, key=lambda r: r["updated_at"] or "", reverse=True)
 
 
+def _named(models: list[str]) -> str:
+    """Model ids for a warning: the first five, and how many more."""
+    return ", ".join(models[:5]) + (f" and {len(models) - 5} more" if len(models) > 5 else "")
+
+
 def _blocked(plan: Plan, reason: str) -> Plan:
     plan.action, plan.reason = "blocked", reason
     return plan
@@ -1362,39 +1453,6 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         )
 
     before = current_models(remote.config) if remote else []
-    plan.picks, plan.kept_current = select_models(inputs.candidates, before, cfg.max_models, cfg.switch_margin_pct)
-    why_no_fallback = None
-    if cfg.paid_fallback:
-        plan.picks, why_no_fallback = with_paid_fallback(
-            plan.picks, inputs.candidates, before, cfg.max_models, cfg.switch_margin_pct
-        )
-    pick = plan.pick = plan.picks[0]
-    plan.runners_up = [c for c in inputs.candidates if c not in plan.picks][:RUNNERS_UP]
-    if all(c.is_free for c in plan.picks):
-        if not cfg.allow_free_only:
-            hint = why_no_fallback or (
-                ""
-                if cfg.paid_fallback
-                else "Turn on the paid fallback, or loosen the filters so that a paid model qualifies."
-            )
-            said = [
-                "Every model that qualifies is free, and this preset does not allow a lineup of free models only, so "
-                "nothing is written.",
-                hint,
-                "Free models share a daily request cap, which is what this guards against.",
-            ]
-            return _blocked(plan, " ".join(s for s in said if s))
-        if why_no_fallback:
-            plan.warnings.append(f"No paid fallback was added. {why_no_fallback}")
-        plan.warnings.append(FREE_TIER_WARNING)
-    if inputs.excluded.unserved:
-        left = inputs.excluded.unserved
-        shown = ", ".join(left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")
-        plan.warnings.append(
-            f"Left out of the ranking because none of their live endpoints passes the quantization and ignore "
-            f"guardrails, so this preset would never be served them: {shown}."
-        )
-
     base_config = remote.config if remote else None
     if remote is None and cfg.template_slug:
         try:
@@ -1439,6 +1497,62 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
         )
     values = cfg.guardrails.set_values()
     need = [k for k in NEEDS_SUPPORT if k in values]
+
+    candidates, unpinnable = reprice(
+        inputs.candidates,
+        inputs.task,
+        provider_block,
+        cfg,
+        max(0.0, inputs.settings.scoring.free_model_cost),
+        allow=allow,
+        blocked=blocked_providers,
+        need=need,
+        cap=values.get("max_tokens"),
+    )
+    plan.considered = len(candidates)
+    if unpinnable:
+        plan.warnings.append(
+            f"Left out of the ranking because no provider of theirs can be pinned under this preset's filters and "
+            f"limits: {_named(unpinnable)}."
+        )
+    if not candidates:
+        return _blocked(
+            plan,
+            "No OpenRouter model has a provider this preset could pin. Loosen the cost limit, the provider list or the "
+            "other filters.",
+        )
+
+    plan.picks, plan.kept_current = select_models(candidates, before, cfg.max_models, cfg.switch_margin_pct)
+    why_no_fallback = None
+    if cfg.paid_fallback:
+        plan.picks, why_no_fallback = with_paid_fallback(
+            plan.picks, candidates, before, cfg.max_models, cfg.switch_margin_pct
+        )
+    pick = plan.pick = plan.picks[0]
+    plan.runners_up = [c for c in candidates if c not in plan.picks][:RUNNERS_UP]
+    if all(c.is_free for c in plan.picks):
+        if not cfg.allow_free_only:
+            hint = why_no_fallback or (
+                ""
+                if cfg.paid_fallback
+                else "Turn on the paid fallback, or loosen the filters so that a paid model qualifies."
+            )
+            said = [
+                "Every model that qualifies is free, and this preset does not allow a lineup of free models only, so "
+                "nothing is written.",
+                hint,
+                "Free models share a daily request cap, which is what this guards against.",
+            ]
+            return _blocked(plan, " ".join(s for s in said if s))
+        if why_no_fallback:
+            plan.warnings.append(f"No paid fallback was added. {why_no_fallback}")
+        plan.warnings.append(FREE_TIER_WARNING)
+    if inputs.excluded.unserved:
+        plan.warnings.append(
+            f"Left out of the ranking because none of their live endpoints passes the quantization and ignore "
+            f"guardrails, so this preset would never be served them: {_named(inputs.excluded.unserved)}."
+        )
+
     per_pick: list[tuple[str, list[dict[str, Any]]]] = []
     for c in plan.picks:
         pinned, notes, stop = _pin_for(
@@ -1452,11 +1566,29 @@ async def make_plan(slug: str, inputs: Inputs | None = None, draft: PresetSettin
             need=need,
             cap=values.get("max_tokens"),
             strict=provider_block.get("require_parameters") is True,
+            max_cost=cfg.max_task_cost,
         )
         if stop:
             return _blocked(plan, stop)
         plan.warnings.extend(notes)
         per_pick.append((c.model_id, pinned))
+    if cfg.max_task_cost is not None:
+        # One provider list serves every listed model, so a provider picked for one can serve another above the limit.
+        dear = {
+            ep["tag"]
+            for c in plan.picks
+            for ep in _priced(c.endpoints)
+            if (cost := _endpoint_cost(ep, inputs.task)) is not None and cost > cfg.max_task_cost
+        }
+        for i, (model_id, eps) in enumerate(per_pick):
+            kept = [e for e in eps if e["tag"] not in dear]
+            if eps and not kept:
+                return _blocked(
+                    plan,
+                    f"Every provider {model_id} could be pinned to serves another listed model above the cost limit. "
+                    "Raise the limit, or list fewer models.",
+                )
+            per_pick[i] = (model_id, kept)
     bare = [c.name for c, (_id, eps) in zip(plan.picks, per_pick, strict=True) if not eps]
     if len(bare) == len(plan.picks):
         plan.warnings.append(
@@ -1629,6 +1761,7 @@ def _pin_for(
     need: Sequence[str],
     cap: int | None,
     strict: bool,
+    max_cost: float | None,
 ) -> tuple[list[dict[str, Any]], list[str], str | None]:
     """The endpoints to pin for one model, what could not be honoured, and a reason to block the plan, if any.
 
@@ -1638,7 +1771,7 @@ def _pin_for(
     and the plan is blocked. A model with no endpoint data at all, or none that passes the other filters, is left
     unpinned as it always was.
     """
-    common = {"current": live_tags, "allow": allow, "blocked": blocked}
+    common = {"current": live_tags, "allow": allow, "blocked": blocked, "max_cost": max_cost}
     pinned = choose_endpoints(c.endpoints, task, provider_block, limit, require_params=need, max_tokens=cap, **common)
     if pinned or not need:
         return pinned, [], None
