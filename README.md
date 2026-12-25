@@ -17,7 +17,7 @@ It reads from providers and leaderboards and does not sit in front of your infer
 lives in one SQLite file, and nothing is sent anywhere except the requests you enable. Two containers:
 the app, and a sandbox sidecar that runs model-written code with no secrets and no network.
 
-**Status: 1.2.1, ready for use.** Migrations run at startup, so an upgrade keeps your data and settings.
+**Status: 1.3.0, ready for use.** Migrations run at startup, so an upgrade keeps your data and settings.
 One maintainer. Run on Windows (development) and Linux
 (Docker). macOS is untested, as in, nobody has tried that.
 
