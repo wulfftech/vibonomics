@@ -221,6 +221,27 @@ A separate switch updates a preset every N hours (as little as 0.5, which is eve
 watching, each on its own timer. Off by default, and it needs the write switch too. After a restart, any
 preset that is overdue runs once. What a scheduled run warned of is kept with its result on the preset.
 
+### Failure notifications
+
+Set `VIBONOMICS_NOTIFY_URL` to hear about a scheduled or catch-up run that is blocked or fails. Vibonomics
+sends a `POST` with a plain-text body, which [ntfy](https://ntfy.sh) takes as it is:
+
+```
+VIBONOMICS_NOTIFY_URL=https://ntfy.example.com/topic
+VIBONOMICS_NOTIFY_TOKEN=
+```
+
+`VIBONOMICS_NOTIFY_TOKEN`, if set, is sent as `Authorization: Bearer`. The message is the preset name, the
+outcome (`blocked` or `failed`) and the reason, cut at 500 characters. The reason can quote an error from
+OpenRouter, so use a target only you can read.
+
+- A run that updates the preset, or finds it already up to date, sends nothing.
+- A preset sends one message, then no more until it runs well again or 24 hours have passed, even if the
+  reason changes. A manual **Apply** that goes through counts as running well.
+- Manual runs are not reported.
+- A target that is down or answers with an error (redirects included) is logged and does not affect the run.
+  The next failed run tries again.
+
 ### Saving sends it
 
 With the write switch on, **Save** on this page also sends the update straight away: it plans from what was

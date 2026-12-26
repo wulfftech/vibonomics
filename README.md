@@ -233,6 +233,8 @@ switches between Auto (the sidecar when configured), Local (development only) an
 | `VIBONOMICS_SANDBOX_RUN_UIDS` | `65530,65531` in compose | on the sidecar: the unprivileged uids test code runs under, one per concurrent run; set in `docker-compose.yml` |
 | `VIBONOMICS_STATIC_DIR` | packaged UI | override the built frontend location |
 | `VIBONOMICS_LOG_LEVEL` | `info` | `debug`, `info`, `warning` |
+| `VIBONOMICS_NOTIFY_URL` | empty (off) | POST here when a scheduled preset run is blocked or fails, such as `https://ntfy.example.com/topic` |
+| `VIBONOMICS_NOTIFY_TOKEN` | empty | bearer token for that URL |
 | `PUID`, `PGID`, `UMASK`, `TZ` | `1000`, `1000`, `002`, `Etc/UTC` | file ownership and time zone in the container |
 
 Provider secrets are `VIBONOMICS_<TYPE>_API_KEY`, `_MGMT_KEY` and `_EXTRA_KEY`, with `<TYPE>` in upper case

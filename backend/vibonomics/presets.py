@@ -1014,7 +1014,7 @@ def owner_fingerprint(base_url: str, api_key: str) -> str:
 
 
 # Kept per slug, so a write to one preset leaves what another's record says alone.
-_PER_SLUG = ("owners", "pins", "applied", "last", "reviewed", "seen", "system_backups")
+_PER_SLUG = ("owners", "pins", "applied", "last", "reviewed", "seen", "system_backups", "notified")
 BACKUP_MAX_CHARS = 20_000
 
 
@@ -1079,6 +1079,7 @@ def _update_state(
 
 # Room for the outcome of a run and what it warned of.
 RUN_MESSAGE_MAX = 2000
+WARNINGS_MARK = " Warnings: "
 
 
 def _with_warnings(message: str, plan: Plan, trigger: str) -> str:
@@ -1087,14 +1088,22 @@ def _with_warnings(message: str, plan: Plan, trigger: str) -> str:
         return message
     found = plan.validation.items if plan.validation is not None else []
     notes = [*plan.warnings, *(c.message for c in found if c.level != "ok" and c.message not in message)]
-    return f"{message} Warnings: {' '.join(notes)}" if notes else message
+    return f"{message}{WARNINGS_MARK}{' '.join(notes)}" if notes else message
 
 
 def _record_run(slug: str, status: str, message: str, trigger: str, patch: dict[str, Any] | None = None) -> None:
     message = message[:RUN_MESSAGE_MAX]
     last = {"at": utcnow().isoformat(), "status": status, "message": message, "trigger": trigger, "slug": slug}
-    _update_state({**(patch or {}), "last": {slug: last}})
+    patch = {**(patch or {}), "last": {slug: last}}
+    if status in ("applied", "unchanged"):
+        patch["notified"] = {slug: None}  # it ran well again, so the next failure is told at once
+    _update_state(patch)
     events.publish("presets.changed", {"status": status})
+
+
+def mark_notified(slug: str) -> None:
+    """Start the notification cooldown of ``slug``."""
+    _update_state({"notified": {slug: utcnow().isoformat()}})
 
 
 def is_owned(state: dict[str, Any], slug: str) -> bool:
@@ -2348,23 +2357,27 @@ async def apply(slug: str, digest: str | None, trigger: str) -> tuple[Plan, Appl
         return plan, await _settle(plan, inputs, trigger, version, stored, *ident, stored_prompt=stored_prompt)
 
 
-async def sync(slug: str, trigger: str = "schedule") -> None:
-    """The scheduled run for one preset: apply, and keep going whatever happens."""
+async def sync(slug: str, trigger: str = "schedule") -> bool:
+    """The scheduled run for one preset: apply, and keep going whatever happens.
+
+    False when nothing was run because the settings no longer allow it.
+    """
     try:
         plan, applied = await apply(slug, None, trigger)
     except (PresetDisabled, PresetNotConfigured):
-        return
+        return False
     except PresetWriteError as exc:
         log.warning("Preset %s update failed: %s", slug, exc)
-        return
+        return True
     except PresetInvalid as exc:
         log.warning("Preset %s was not written: %s", slug, exc)
-        return
+        return True
     except Exception as exc:  # the scheduler must survive any single failure
         log.exception("Preset sync of %s failed", slug)
         await asyncio.to_thread(_record_run, slug, "failed", f"{type(exc).__name__}: {failure_text(exc)}", trigger)
-        return
+        return True
     log.info("Preset %s: %s", plan.slug, applied.message if applied else plan.reason)
+    return True
 
 
 # ---- looking at a preset made by hand, and adopting it ---------------------------------------------------------

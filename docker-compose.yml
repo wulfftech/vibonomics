@@ -38,6 +38,8 @@ services:
       VIBONOMICS_URL_BASE: "${VIBONOMICS_URL_BASE:-}"
       VIBONOMICS_ALLOWED_HOSTS: "${VIBONOMICS_ALLOWED_HOSTS:-}"
       VIBONOMICS_LOG_LEVEL: "${VIBONOMICS_LOG_LEVEL:-info}"
+      VIBONOMICS_NOTIFY_URL: "${VIBONOMICS_NOTIFY_URL:-}"
+      VIBONOMICS_NOTIFY_TOKEN: "${VIBONOMICS_NOTIFY_TOKEN:-}"
       VIBONOMICS_SANDBOX_URL: "unix:///run/vibonomics-sandbox/sandbox.sock"
       VIBONOMICS_SANDBOX_TOKEN: "${VIBONOMICS_SANDBOX_TOKEN:-}"
       # Refuse every request that arrives from the sandbox's network. Only the TCP layout

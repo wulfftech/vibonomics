@@ -44,6 +44,9 @@ class AppConfig:
     allowed_hosts: tuple[str, ...] = ()
     # With a password set, let visitors read without logging in; changing anything still needs the password.
     open_read: bool = False
+    # Where a blocked or failed preset run is told (``notify.py``); None sends nothing.
+    notify_url: str | None = None
+    notify_token: str | None = None
 
     @property
     def db_path(self) -> Path:
@@ -74,6 +77,8 @@ def get_config() -> AppConfig:
         static_dir=_find_static_dir(),
         allowed_hosts=tuple(h.strip() for h in (_env("VIBONOMICS_ALLOWED_HOSTS", "") or "").split(",") if h.strip()),
         open_read=(_env("VIBONOMICS_OPEN_READ", "") or "").lower() in {"1", "true", "yes", "on"},
+        notify_url=_env("VIBONOMICS_NOTIFY_URL"),
+        notify_token=_env("VIBONOMICS_NOTIFY_TOKEN"),
     )
 
 

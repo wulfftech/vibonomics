@@ -10,7 +10,7 @@ from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import preset_catalog, presets
+from . import notify, preset_catalog, presets
 from .jobs import run_job
 from .settings_store import AppSettings, PresetSettings
 
@@ -29,8 +29,9 @@ async def _scheduled(kind: str) -> None:
 PRESET_JOB_PREFIX = "preset-sync:"
 
 
-async def _sync_preset(slug: str) -> None:
-    await presets.sync(slug, "schedule")
+async def _sync_preset(slug: str, trigger: str = "schedule") -> None:
+    if await presets.sync(slug, trigger):
+        await notify.preset_run(slug, trigger)
 
 
 def start(settings: AppSettings) -> None:
@@ -122,7 +123,7 @@ async def catch_up_preset(settings: AppSettings) -> None:
         try:
             if _preset_is_due(state, item.interval_hours, item.slug):
                 log.info("The update of preset %s is overdue; running it now", item.slug)
-                await presets.sync(item.slug, "startup")
+                await _sync_preset(item.slug, "startup")
         except Exception:  # one preset failing must not keep the others from catching up
             log.exception("Could not catch up the update of preset %s", item.slug)
 
