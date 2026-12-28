@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from ..config import get_config
 from ..db import get_session
 from ..jobs import KINDS, is_running
 from ..settings_store import load_settings
+from .auth import is_authenticated, open_read
 from .settings import effective_sandbox_mode
 
 router = APIRouter(tags=["system"])
@@ -46,9 +47,12 @@ def system_status(session: Session = Depends(get_session)) -> SystemStatus:
 
 
 @router.get("/api/events", include_in_schema=False)
-async def event_stream() -> StreamingResponse:
+async def event_stream(request: Request) -> StreamingResponse:
+    def viewer() -> events.Viewer:
+        return "owner" if is_authenticated(request) else "visitor" if open_read() else None
+
     return StreamingResponse(
-        events.stream(),
+        events.stream(viewer),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

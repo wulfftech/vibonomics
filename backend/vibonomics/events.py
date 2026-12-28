@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
-from typing import Any
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Literal
 
 _subscribers: set[asyncio.Queue[str]] = set()
 _loop: asyncio.AbstractEventLoop | None = None
@@ -40,7 +40,18 @@ def publish(event: str, data: dict[str, Any] | None = None) -> None:
         _loop.call_soon_threadsafe(_deliver, message)
 
 
-async def stream() -> AsyncIterator[str]:
+Viewer = Literal["owner", "visitor"] | None
+
+
+def _for_visitor(message: str) -> str:
+    """The event without its ``message``: a provider's error text, which can quote the end of a key."""
+    event = json.loads(message)
+    event["data"].pop("message", None)
+    return json.dumps(event)
+
+
+async def stream(viewer: Callable[[], Viewer] = lambda: "owner") -> AsyncIterator[str]:
+    """Events as they happen. ``viewer`` is asked before each one, so the stream ends when its session does."""
     queue: asyncio.Queue[str] = asyncio.Queue()
     _subscribers.add(queue)
     try:
@@ -48,8 +59,14 @@ async def stream() -> AsyncIterator[str]:
         while True:
             try:
                 message = await asyncio.wait_for(queue.get(), timeout=20)
-                yield f"data: {message}\n\n"
             except TimeoutError:
+                message = None
+            who = viewer()
+            if who is None:
+                return
+            if message is None:
                 yield ": keepalive\n\n"
+            else:
+                yield f"data: {message if who == 'owner' else _for_visitor(message)}\n\n"
     finally:
         _subscribers.discard(queue)
