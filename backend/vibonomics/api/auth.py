@@ -12,6 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
+import secrets
+import threading
+import time
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -21,9 +25,20 @@ from pydantic import BaseModel
 
 from ..config import get_config
 from ..crypto import derive_secret
+from ..db import session_scope
+from ..hosts import host_patterns, matches
+from ..login_limit import client_key, limiter
+from ..orm import Setting
+
+log = logging.getLogger(__name__)
 
 COOKIE = "vibonomics_session"
 MAX_AGE = 30 * 24 * 3600
+# Marks a browser that has logged in before. It grants nothing; it only keeps that browser out of the limit that all
+# clients share (``login_limit.py``).
+DEVICE_COOKIE = "vibonomics_device"
+DEVICE_MAX_AGE = 365 * 24 * 3600
+REVOKED_KEY = "revoked_sessions"
 
 # What a visitor without a session may do when ``VIBONOMICS_OPEN_READ`` is on.
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -32,10 +47,10 @@ READ_ONLY_POSTS = frozenset({"/api/models/value"})
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@lru_cache(maxsize=1)
-def _serializer() -> URLSafeTimedSerializer:
+@lru_cache(maxsize=2)
+def _serializer(salt: str = "vibonomics-session") -> URLSafeTimedSerializer:
     # Derived from the encryption key so nothing extra needs configuring.
-    return URLSafeTimedSerializer(derive_secret("session"), salt="vibonomics-session")
+    return URLSafeTimedSerializer(derive_secret("session"), salt=salt)
 
 
 def auth_enabled() -> bool:
@@ -78,11 +93,8 @@ def _origin_is_ours(origin: str, request: Request) -> bool:
     names = {_host_key(name) for value in ours for name in value.split(",") if name.strip()}
     if _host_key(parts.netloc) in names:
         return True
-    host = (parts.hostname or "").lower()
-    return any(
-        pattern == host or (pattern.startswith("*") and host.endswith(pattern[1:]))
-        for pattern in (h.lower() for h in get_config().allowed_hosts)
-    )
+    # A bare "*" in the list turns the Host check off. It vouches for no origin, so ``matches`` ignores it.
+    return matches((parts.hostname or "").lower(), host_patterns(get_config().allowed_hosts))
 
 
 def is_cross_site_write(request: Request) -> bool:
@@ -108,26 +120,67 @@ def is_cross_site_write(request: Request) -> bool:
 
 
 def _session_value() -> str:
-    """What a session cookie carries: a digest of the password it was issued under.
+    """What a session or device cookie is tied to: a digest of the password it was issued under.
 
     Changing ``VIBONOMICS_PASSWORD`` then ends every session, without rotating the secret key (which would
     make every stored provider key unreadable).
     """
-    password = (get_config().password or "").encode()
+    password = _bytes(get_config().password or "")
     return hmac.new(derive_secret("session-password").encode(), password, hashlib.sha256).hexdigest()[:32]
+
+
+def _issue(salt: str) -> str:
+    return _serializer(salt).dumps({"p": _session_value(), "id": secrets.token_urlsafe(16)})
+
+
+def _cookie_id(token: str | None, salt: str, max_age: int) -> str | None:
+    """The id in a cookie this app signed under the current password, or None."""
+    if not token:
+        return None
+    try:
+        value = _serializer(salt).loads(token, max_age=max_age)
+    except BadSignature:
+        return None
+    if not isinstance(value, dict) or not isinstance(value.get("p"), str) or not isinstance(value.get("id"), str):
+        return None
+    return value["id"] if hmac.compare_digest(value["p"], _session_value()) else None
+
+
+def _session_id(request: Request) -> str | None:
+    return _cookie_id(request.cookies.get(COOKIE), "vibonomics-session", MAX_AGE)
+
+
+# Logged-out session ids and when their cookies expire. The database row is the record; this is its copy.
+_revoked: dict[str, float] | None = None
+_revoked_lock = threading.Lock()
+
+
+def _revoked_sessions() -> dict[str, float]:
+    global _revoked
+    if _revoked is None:
+        with _revoked_lock, session_scope() as session:
+            row = session.get(Setting, REVOKED_KEY)
+            _revoked = dict(row.value) if row is not None else {}
+    return _revoked
+
+
+def _revoke(session_id: str) -> None:
+    global _revoked
+    _revoked_sessions()
+    with _revoked_lock, session_scope() as session:
+        now = time.time()
+        kept = {k: until for k, until in (_revoked or {}).items() if until > now}
+        kept[session_id] = now + MAX_AGE
+        session.merge(Setting(key=REVOKED_KEY, value=kept))
+        session.commit()
+        _revoked = kept
 
 
 def is_authenticated(request: Request) -> bool:
     if not auth_enabled():
         return True
-    token = request.cookies.get(COOKIE)
-    if not token:
-        return False
-    try:
-        value = _serializer().loads(token, max_age=MAX_AGE)
-    except BadSignature:
-        return False
-    return isinstance(value, str) and hmac.compare_digest(value, _session_value())
+    session_id = _session_id(request)
+    return session_id is not None and session_id not in _revoked_sessions()
 
 
 class LoginIn(BaseModel):
@@ -145,26 +198,79 @@ def status(request: Request) -> AuthStatus:
     return AuthStatus(enabled=auth_enabled(), authenticated=is_authenticated(request), open_read=open_read())
 
 
-@router.post("/login", response_model=AuthStatus)
+def _bytes(password: str) -> bytes:
+    return password.encode("utf-8", "surrogatepass")  # JSON can carry half a character, which plain UTF-8 refuses
+
+
+def _same_password(given: str, expected: str) -> bool:
+    # Digests, so the time taken does not depend on the length of either.
+    return hmac.compare_digest(hashlib.sha256(_bytes(given)).digest(), hashlib.sha256(_bytes(expected)).digest())
+
+
+def _wait_text(seconds: int) -> str:
+    if seconds < 90:
+        return f"{seconds} second{'' if seconds == 1 else 's'}"
+    return f"{-(-seconds // 60)} minutes"
+
+
+def _over_https(request: Request) -> bool:
+    """Whether the browser reached the app over HTTPS.
+
+    A proxy's X-Forwarded-Proto counts only from a listed proxy. The browser's own ``Origin`` says it too, so a
+    proxy nobody listed does not leave the cookie without its Secure flag.
+    """
+    return request.url.scheme == "https" or request.headers.get("origin", "").lower().startswith("https://")
+
+
+@router.post("/login", response_model=AuthStatus, responses={429: {"description": "Too many failed logins"}})
 def login(body: LoginIn, response: Response, request: Request) -> AuthStatus:
     expected = get_config().password
     if not expected:
         return AuthStatus(enabled=False, authenticated=True)
-    if not hmac.compare_digest(body.password.encode(), expected.encode()):
+    address = client_key(request.client.host if request.client else None)
+    device = _cookie_id(request.cookies.get(DEVICE_COOKIE), "vibonomics-device", DEVICE_MAX_AGE)
+    passed, wait = limiter.attempt(
+        f"device {device}" if device else address,
+        known_browser=device is not None,
+        check=lambda: _same_password(body.password, expected),
+    )
+    if wait:
+        log.warning("Login refused for %s: too many failed logins, %d s to wait", address, wait)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many failed logins. Try again in {_wait_text(wait)}.",
+            headers={"Retry-After": str(wait)},
+        )
+    if not passed:
+        log.warning("Failed login from %s", address)
         raise HTTPException(status_code=401, detail="Wrong password")
+    secure = _over_https(request)
     response.set_cookie(
         COOKIE,
-        _serializer().dumps(_session_value()),
+        _issue("vibonomics-session"),
         max_age=MAX_AGE,
         httponly=True,
         samesite="lax",
-        secure=request.url.scheme == "https",
+        secure=secure,
         path="/",
     )
+    if device is None:
+        response.set_cookie(
+            DEVICE_COOKIE,
+            _issue("vibonomics-device"),
+            max_age=DEVICE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=secure,
+            path="/",
+        )
     return AuthStatus(enabled=True, authenticated=True, open_read=open_read())
 
 
 @router.post("/logout", response_model=AuthStatus)
-def logout(response: Response) -> AuthStatus:
+def logout(request: Request, response: Response) -> AuthStatus:
+    """End this session: the cookie goes, and a copy of it stops working too."""
+    if auth_enabled() and (session_id := _session_id(request)):
+        _revoke(session_id)
     response.delete_cookie(COOKIE, path="/")
     return AuthStatus(enabled=auth_enabled(), authenticated=False, open_read=open_read())

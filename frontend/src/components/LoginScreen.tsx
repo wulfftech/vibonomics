@@ -12,6 +12,9 @@ function loginErrorMessage(error: Error | null): string | undefined {
   if (error instanceof ApiError && error.status === 401) {
     return 'Wrong password. Check it and try again.';
   }
+  if (error instanceof ApiError && error.status === 429) {
+    return error.message; // says how long to wait
+  }
   return `${error.message} Try again in a minute.`;
 }
 

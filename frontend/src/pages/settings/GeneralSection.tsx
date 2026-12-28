@@ -140,7 +140,7 @@ export function GeneralSection() {
             <Text size="xs" c="dimmed">
               {passwordOn ? 'Set by ' : 'Set '}
               <Code>VIBONOMICS_PASSWORD</Code>
-              {passwordOn ? '.' : ' and restart, or put a reverse-proxy login in front.'}
+              {passwordOn ? '.' : ' and restart.'}
             </Text>
           </InfoRow>
           <InfoRow label="Encryption key">
