@@ -647,3 +647,48 @@ def test_an_endpoint_that_needs_no_key_is_not_nagged(monkeypatch, wire):
     asyncio.run(jobs._refresh_models(0, {provider_id}))
     with session_scope() as session:
         assert CUSTOM_KEY not in session.get(ProviderConfig, provider_id).last_refresh_message
+
+
+# -- a Base URL that is not an address --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("base_url", ["https://xn--llm-.example.com/v1", "llm.example.com/v1", "ftp://llm.example.com"])
+def test_a_base_url_that_is_no_address_is_refused_when_saved(monkeypatch, base_url):
+    client = _client(monkeypatch)
+    refused = client.post("/api/providers", json={"type": "custom-openai", "base_url": base_url})
+    assert refused.status_code == 400 and "Base URL" in refused.json()["detail"]
+    provider_id = _row("custom-openai", "https://llm.example/v1")
+    assert client.put(f"/api/providers/{provider_id}", json={"base_url": base_url}).status_code == 400
+    assert _stored(provider_id)[1] == "https://llm.example/v1"
+
+
+def test_a_malformed_base_url_stored_earlier_breaks_nothing_and_can_be_repaired(monkeypatch):
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.setenv(CUSTOM_KEY_URL, "https://llm.example/v1")
+    bad = "https://xn--llm-.example.com/v1"
+    provider_id = _row("custom-openai", bad)
+    client = _client(monkeypatch)
+    with session_scope() as session:
+        assert any(bad in line for line in withheld_env_keys(session))  # what the start does
+    assert client.get("/api/providers").status_code == 200
+    assert client.put(f"/api/providers/{provider_id}", json={"name": "Renamed", "base_url": bad}).status_code == 200
+    assert client.put(f"/api/providers/{provider_id}", json={"base_url": "https://llm.example/v1"}).status_code == 200
+
+
+def test_a_failure_in_the_start_up_advice_does_not_stop_the_start(monkeypatch):
+    from vibonomics import app as app_module
+
+    async def nothing(*_args, **_kwargs):
+        return None
+
+    def broken(_session):
+        raise ValueError("unreadable row")
+
+    monkeypatch.setattr(app_module, "close_client", nothing)  # another test's client belongs to another loop
+    monkeypatch.setattr(app_module, "withheld_env_keys", broken)
+    monkeypatch.setattr(app_module, "_startup_work", nothing)
+    monkeypatch.setattr(app_module.events, "bind_loop", lambda _loop: None)  # it would outlive this test's loop
+    monkeypatch.setattr(app_module.scheduler, "start", lambda _settings: None)
+    monkeypatch.setattr(app_module.scheduler, "shutdown", lambda: None)
+    with TestClient(app_module.create_app()) as client:
+        assert client.get("/ping").status_code == 200
