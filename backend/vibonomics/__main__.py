@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import sys
 
@@ -27,11 +26,6 @@ class RedactIngestToken(logging.Filter):
         return True
 
 
-def _forwarded_allow_ips() -> str:
-    """Which peers may set X-Forwarded-For and X-Forwarded-Proto: anyone (``*``) unless the operator narrows it."""
-    return (os.environ.get("VIBONOMICS_FORWARDED_ALLOW_IPS") or "").strip() or "*"
-
-
 def main() -> None:
     cfg = get_config()
     logging.basicConfig(
@@ -52,8 +46,11 @@ def main() -> None:
         host=cfg.host,
         port=cfg.port,
         log_level=cfg.log_level,
-        proxy_headers=True,
-        forwarded_allow_ips=_forwarded_allow_ips(),
+        # Off unless the operator names the proxy: a client can write these headers itself, and the login limit
+        # counts by the address they give.
+        proxy_headers=bool(cfg.forwarded_allow_ips),
+        forwarded_allow_ips=cfg.forwarded_allow_ips,
+        server_header=False,
     )
 
 

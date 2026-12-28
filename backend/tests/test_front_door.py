@@ -1,0 +1,310 @@
+"""Which requests are served at all: the Host check, the no-password rule, the body cap and the response headers."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import logging
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from vibonomics import app as app_module
+from vibonomics.app import create_app
+from vibonomics.config import get_config
+from vibonomics.db import init_db
+from vibonomics.front_door import MAX_BODY_BYTES
+from vibonomics.hosts import host_allowed, host_patterns, parse_host, show_origin, url_origin
+
+HTML = "<html><head><base href='__URL_BASE__/'><script>\nboot('é')\n</script></head><body></body></html>"
+SETTINGS = (
+    "VIBONOMICS_PASSWORD",
+    "VIBONOMICS_ALLOWED_HOSTS",
+    "VIBONOMICS_ALLOW_NO_PASSWORD",
+    "VIBONOMICS_OPEN_READ",
+    "VIBONOMICS_URL_BASE",
+    "VIBONOMICS_FORWARDED_ALLOW_IPS",
+)
+
+
+@pytest.fixture
+def start(monkeypatch, tmp_path):
+    """Builds the app under the given settings, with a built UI in place."""
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text(HTML, encoding="utf-8")
+    (tmp_path / "assets" / "app.js").write_text("1", encoding="utf-8")
+    monkeypatch.setenv("VIBONOMICS_STATIC_DIR", str(tmp_path))
+    init_db()
+
+    def build(client: str = "192.168.1.9", **settings: str) -> TestClient:
+        for name in SETTINGS:
+            monkeypatch.delenv(name, raising=False)
+        for name, value in settings.items():
+            monkeypatch.setenv(f"VIBONOMICS_{name}", value)
+        get_config.cache_clear()
+        return TestClient(create_app(), client=(client, 50000))
+
+    yield build
+    get_config.cache_clear()
+
+
+# -- the Host check ---------------------------------------------------------------------------------------------------
+
+ROUTES = ["/", "/ping", "/assets/app.js", "/no/such/page", "/api/auth/status", "/api/providers", "/api/openapi.json"]
+
+
+@pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
+@pytest.mark.parametrize("password", ["", "a-long-password"], ids=["open", "password"])
+def test_a_rebinding_page_reaches_no_route(start, base, password):
+    client = start(URL_BASE=base, PASSWORD=password, OPEN_READ="1")
+    for path in [*ROUTES, *(base + route for route in ROUTES)]:
+        refused = client.get(path, headers={"Host": "rebound.example.net:2289"})
+        assert refused.status_code == 400, path
+        assert "VIBONOMICS_ALLOWED_HOSTS" in refused.text
+    login = client.post("/api/auth/login", json={"password": password}, headers={"Host": "rebound.example.net"})
+    assert login.status_code == 400
+
+
+def test_a_websocket_under_a_foreign_name_is_closed(start):
+    with (
+        pytest.raises(WebSocketDisconnect) as closed,
+        start().websocket_connect("/api/events", headers={"Host": "rebound.example.net"}),
+    ):
+        pass
+    assert closed.value.code == 1008
+
+
+@pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
+@pytest.mark.parametrize("listed", ["", "vibonomics.example.com"], ids=["default", "listed"])
+def test_the_container_healthcheck_gets_in(start, base, listed):
+    client = start(client="127.0.0.1", URL_BASE=base, ALLOWED_HOSTS=listed)
+    for host in ("127.0.0.1:2289", "localhost:2289", "[::1]:2289"):
+        assert client.get("/ping", headers={"Host": host}).text == "pong"
+
+
+@pytest.mark.parametrize(
+    ("host", "allowed"),
+    [
+        ("localhost", True),
+        ("127.0.0.1", True),
+        ("192.168.1.20", True),
+        ("203.0.113.5", True),
+        ("2001:db8::5", True),
+        ("nas", True),
+        ("nas.local", True),
+        ("nas.home.arpa", True),
+        ("vibonomics.example.com", False),
+        ("localhost.example.com", False),
+        ("192.168.1.20.example.com", False),
+        ("0x7f.1", False),
+        ("notlocal", True),
+        ("evil.notlocal", False),
+    ],
+)
+def test_hosts_answered_with_no_list(host, allowed):
+    assert host_allowed(host, ()) is allowed
+
+
+@pytest.mark.parametrize(
+    ("entry", "host", "allowed"),
+    [
+        ("vibonomics.example.com", "vibonomics.example.com", True),
+        ("Vibonomics.Example.com:2289", "vibonomics.example.com", True),
+        ("vibonomics.example.com", "www.vibonomics.example.com", False),
+        ("*.example.com", "a.b.example.com", True),
+        ("*.example.com", "example.com", False),
+        ("*.example.com", "evilexample.com", False),
+        ("192.168.1.20", "192.168.1.20", True),
+        ("192.168.1.20", "192.168.1.21", False),
+        ("192.168.1.20:2289", "192.168.1.20", True),
+        ("2001:DB8:0::5", "2001:db8::5", True),
+        ("[2001:db8::5]:2289", "2001:db8::5", True),
+        ("2001:db8::5", "2001:db8::6", False),
+        ("vibonomics.example.com", "nas", False),
+        ("vibonomics.example.com", "localhost", True),
+        ("*", "anything.example.net", True),
+    ],
+)
+def test_hosts_answered_with_a_list(entry, host, allowed):
+    assert host_allowed(host, (entry,)) is allowed
+
+
+@pytest.mark.parametrize("entry", ["https://a.example.com", "a.example.com/x", "*example.com", "a b", "*.", "[::1"])
+def test_a_bad_entry_stops_the_start(start, entry):
+    with pytest.raises(ValueError, match="VIBONOMICS_ALLOWED_HOSTS"):
+        start(ALLOWED_HOSTS=entry)
+    assert host_patterns(("a.example.com",)) == ("a.example.com",)
+
+
+@pytest.mark.parametrize(
+    ("header", "host"),
+    [
+        ("A.Example.com:2289", "a.example.com"),
+        ("a.example.com.", "a.example.com"),
+        ("[2001:DB8::5]:80", "2001:db8::5"),
+        ("2001:db8::5", None),
+        ("[nonsense]", None),
+        ("good.example@evil.example", None),
+        ("good.example/evil", None),
+        ("a.example:80:90", None),
+        ("a.example, b.example", None),
+        ("", None),
+        ("a" * 60000 + "!", None),
+    ],
+)
+def test_parsing_a_host_header(header, host):
+    assert parse_host(header) == host
+
+
+# -- no password ------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("client", "headers"),
+    [
+        ("8.8.8.8", {}),
+        ("2606:4700:4700::1111", {}),
+        ("::ffff:8.8.8.8", {}),
+        ("192.168.1.9", {"Host": "8.8.8.8:2289"}),
+        # A proxy this app was not told about still gives the visitor away.
+        ("192.168.1.2", {"X-Forwarded-For": "8.8.8.8"}),
+        ("192.168.1.2", {"X-Forwarded-For": "8.8.8.8:5123, 192.168.1.2"}),
+        ("192.168.1.2", {"X-Forwarded-For": "[2606:4700:4700::1111]:443"}),
+        ("192.168.1.2", {"X-Real-IP": "8.8.8.8"}),
+        ("192.168.1.2", {"X-Forwarded-Host": "vibonomics.example.com"}),
+    ],
+)
+def test_without_a_password_the_internet_is_refused(start, client, headers):
+    for path in ("/", "/assets/app.js", "/api/providers", "/api/auth/status"):
+        refused = start(client=client).get(path, headers=headers)
+        assert refused.status_code == 403, path
+        assert "VIBONOMICS_PASSWORD" in refused.text
+
+
+def test_without_a_password_a_listed_public_name_needs_the_opt_in(start):
+    headers = {"Host": "vibonomics.example.com"}
+    assert start(ALLOWED_HOSTS="vibonomics.example.com").get("/api/providers", headers=headers).status_code == 403
+    opted = start(client="8.8.8.8", ALLOWED_HOSTS="vibonomics.example.com", ALLOW_NO_PASSWORD="1")
+    assert opted.get("/api/providers", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("host", ["localhost:2289", "192.168.1.20:2289", "nas:2289", "nas.lan", "[fd00::5]:2289"])
+def test_without_a_password_the_local_network_is_served(start, host):
+    for client in ("127.0.0.1", "192.168.1.9", "172.18.0.1", "100.64.0.9", "fd00::9"):
+        assert start(client=client).get("/api/providers", headers={"Host": host}).status_code == 200
+
+
+def test_with_a_password_the_internet_gets_the_login(start):
+    client = start(client="8.8.8.8", ALLOWED_HOSTS="vibonomics.example.com", PASSWORD="a-long-password")
+    headers = {"Host": "vibonomics.example.com"}
+    assert client.get("/", headers=headers).status_code == 200
+    assert client.get("/api/providers", headers=headers).status_code == 401
+    assert client.post("/api/auth/login", json={"password": "a-long-password"}, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("settings", "says"),
+    [
+        ({}, "Requests from the internet are refused"),
+        ({"ALLOW_NO_PASSWORD": "1"}, "from the internet too"),
+        ({"PASSWORD": "short"}, "shorter than 12"),
+        ({"PASSWORD": "a-long-password", "ALLOWED_HOSTS": "*"}, "Host check is off"),
+        ({"PASSWORD": "a-long-password", "FORWARDED_ALLOW_IPS": "*"}, "login limit per client can be avoided"),
+    ],
+)
+def test_the_log_names_what_is_open(start, caplog, settings, says):
+    start(**settings)
+    with caplog.at_level(logging.WARNING):
+        app_module._warn_about_exposure()
+    assert says in caplog.text
+    assert "short" not in caplog.text.replace("shorter", "")
+
+
+def test_a_safe_setup_logs_no_warning(start, caplog):
+    start(PASSWORD="a-long-password", ALLOWED_HOSTS="vibonomics.example.com", FORWARDED_ALLOW_IPS="192.0.2.2")
+    with caplog.at_level(logging.WARNING):
+        app_module._warn_about_exposure()
+    assert not caplog.records
+
+
+def test_an_unlisted_proxy_is_named_once(start, caplog):
+    client = start(client="192.168.1.2", PASSWORD="a-long-password")
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            client.get("/ping", headers={"X-Forwarded-For": "192.168.1.50"})
+    assert caplog.text.count("Ignored X-Forwarded-For from 192.168.1.2,") == 1
+
+
+# -- body cap ---------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_a_huge_login_body_is_refused(start, chunked):
+    client = start(PASSWORD="a-long-password")
+    body = b'{"password": "' + b"x" * MAX_BODY_BYTES + b'"}'
+    content = iter([body[i : i + 65536] for i in range(0, len(body), 65536)]) if chunked else body
+    response = client.post("/api/auth/login", content=content, headers={"Content-Type": "application/json"})
+    # FastAPI words a body it could not finish reading as a 400.
+    assert response.status_code == (400 if chunked else 413)
+
+
+# -- response headers -------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
+def test_every_response_carries_the_security_headers(start, base):
+    client = start(URL_BASE=base, PASSWORD="a-long-password")
+    for path in ("/", "/ping", "/assets/app.js", "/api/providers", "/api/auth/status"):
+        headers = client.get(base + path).headers
+        assert headers["x-content-type-options"] == "nosniff", path
+        assert headers["x-frame-options"] == "SAMEORIGIN"
+        assert headers["referrer-policy"] == "same-origin"
+        assert "frame-ancestors 'self'" in headers["content-security-policy"]
+        if path.startswith("/api/"):
+            assert headers["cache-control"] == "no-store"
+    assert "immutable" in client.get(f"{base}/assets/app.js").headers["cache-control"]
+
+
+def test_the_page_runs_only_its_own_scripts(start):
+    page = start(URL_BASE="/vibonomics").get("/vibonomics/settings")
+    policy = page.headers["content-security-policy"]
+    script = re.search(r"<script>(.*?)</script>", page.text, re.DOTALL)[1]
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    directives = dict(d.strip().split(" ", 1) for d in policy.split(";"))
+    assert directives["script-src"] == f"'self' 'sha256-{digest}'"
+    assert directives["connect-src"] == "'self'"
+
+
+# -- URL origins ------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        ("https://llm.example.com/v1", "HTTPS://LLM.example.com:443/other?x=1", True),
+        ("http://llm.example.com", "http://llm.example.com:80/v1", True),
+        ("https://llm.example.com./v1", "https://llm.example.com", True),
+        ("http://[2001:db8::5]:8000/v1", "http://[2001:DB8:0:0::5]:8000", True),
+        ("https://user:pw@llm.example.com", "https://llm.example.com", True),
+        ("https://llm.example.com", "http://llm.example.com", False),
+        ("https://llm.example.com", "https://llm.example.com:8443", False),
+        ("https://llm.example.com", "https://llm.example.com.evil.example", False),
+        ("https://llm.example.com", "https://llm.example.com@evil.example/v1", False),
+        ("https://llm.example.com", "https://llm.example.com\\@evil.example/v1", False),
+        ("https://llm.example.com", "https://evil.example#@llm.example.com", False),
+    ],
+)
+def test_comparing_origins(a, b, same):
+    assert (url_origin(a) == url_origin(b)) is same
+
+
+@pytest.mark.parametrize("url", [None, "", "llm.example.com", "ftp://llm.example.com", "https://"])
+def test_what_is_not_an_origin(url):
+    assert url_origin(url) is None
+
+
+def test_showing_an_origin():
+    assert show_origin(url_origin("https://user:pw@llm.example.com:443/v1")) == "https://llm.example.com"
+    assert show_origin(url_origin("http://[2001:db8::5]:8000/v1")) == "http://[2001:db8::5]:8000"

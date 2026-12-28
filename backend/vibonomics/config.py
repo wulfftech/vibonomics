@@ -40,10 +40,14 @@ class AppConfig:
     password: str | None
     log_level: str
     static_dir: Path | None
-    # Host names the app answers to; empty means any. See ``app.py`` for why this exists.
+    # Host names the app answers to; empty means IP addresses and private names. See ``hosts.host_allowed``.
     allowed_hosts: tuple[str, ...] = ()
     # With a password set, let visitors read without logging in; changing anything still needs the password.
     open_read: bool = False
+    # Serve the internet with no password, because a proxy in front asks for one. See ``front_door.py``.
+    allow_no_password: bool = False
+    # Peers whose X-Forwarded-* headers are believed: addresses and networks, comma separated. Empty means none.
+    forwarded_allow_ips: str = ""
     # Where a blocked or failed preset run is told (``notify.py``); None sends nothing.
     notify_url: str | None = None
     notify_token: str | None = None
@@ -76,10 +80,16 @@ def get_config() -> AppConfig:
         log_level=(_env("VIBONOMICS_LOG_LEVEL", "info") or "info").lower(),
         static_dir=_find_static_dir(),
         allowed_hosts=tuple(h.strip() for h in (_env("VIBONOMICS_ALLOWED_HOSTS", "") or "").split(",") if h.strip()),
-        open_read=(_env("VIBONOMICS_OPEN_READ", "") or "").lower() in {"1", "true", "yes", "on"},
+        open_read=_flag("VIBONOMICS_OPEN_READ"),
+        allow_no_password=_flag("VIBONOMICS_ALLOW_NO_PASSWORD"),
+        forwarded_allow_ips=(_env("VIBONOMICS_FORWARDED_ALLOW_IPS", "") or "").strip(),
         notify_url=_env("VIBONOMICS_NOTIFY_URL"),
         notify_token=_env("VIBONOMICS_NOTIFY_TOKEN"),
     )
+
+
+def _flag(name: str) -> bool:
+    return (_env(name, "") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def env_value(name: str) -> str | None:

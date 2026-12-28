@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 from . import __version__, events, sandbox_guard, scheduler
@@ -32,6 +34,8 @@ from .api import (
 from .config import get_config
 from .db import init_db, session_scope
 from .evals import runner
+from .front_door import FrontDoor
+from .hosts import host_patterns
 from .http import close_client
 from .jobs import KINDS, recover_interrupted_runs, run_job, spawn
 from .provider_service import seed_providers
@@ -67,23 +71,40 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         spawn(sandbox_guard.keep_trying())
     scheduler.start(app_settings)
     spawn(_startup_work(app_settings))
-    cfg = get_config()
-    if not cfg.password and not cfg.allowed_hosts:
-        log.warning(
-            "No VIBONOMICS_PASSWORD and no VIBONOMICS_ALLOWED_HOSTS: anything that can reach this port can use the "
-            "API, including a web page opened in a browser on this network (DNS rebinding). Set one of them "
-            "unless a proxy in front already restricts access."
-        )
-    if cfg.open_read and not cfg.password:
-        log.warning(
-            "VIBONOMICS_OPEN_READ does nothing without VIBONOMICS_PASSWORD: with no password, nothing is locked."
-        )
+    _warn_about_exposure()
     log.info("Vibonomics %s started", __version__)
     try:
         yield
     finally:
         scheduler.shutdown()
         await close_client()
+
+
+def _warn_about_exposure() -> None:
+    """Name the settings that leave this instance open, once per start."""
+    cfg = get_config()
+    if not cfg.password:
+        if cfg.allow_no_password:
+            log.warning(
+                "VIBONOMICS_ALLOW_NO_PASSWORD is on and VIBONOMICS_PASSWORD is empty: anyone who can reach this port, "
+                "from the internet too, can change settings and spend through the stored keys."
+            )
+        else:
+            log.warning(
+                "No VIBONOMICS_PASSWORD: anyone on this network can change settings and spend through the stored keys. "
+                "Requests from the internet are refused."
+            )
+        if cfg.open_read:
+            log.warning("VIBONOMICS_OPEN_READ does nothing without VIBONOMICS_PASSWORD.")
+    elif len(cfg.password) < 12:
+        log.warning("VIBONOMICS_PASSWORD is shorter than 12 characters. Use a longer one on the internet.")
+    if "*" in cfg.allowed_hosts:
+        log.warning("VIBONOMICS_ALLOWED_HOSTS is *: the Host check is off, and with it the DNS rebinding protection.")
+    if "*" in cfg.forwarded_allow_ips.split(","):
+        log.warning(
+            "VIBONOMICS_FORWARDED_ALLOW_IPS is *: any client can write its own address, so the login limit per "
+            "client can be avoided. Set it to your proxy's address."
+        )
 
 
 def _route_path(request: Request) -> str:
@@ -110,12 +131,6 @@ def _api_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.add_middleware(GZipMiddleware, minimum_size=2048)
-    cfg = get_config()
-    if cfg.allowed_hosts:
-        # A web page cannot reach a private address directly, but DNS rebinding makes a hostile name resolve to
-        # this one, and the browser then lets that page call the whole API under the hostile name. Refusing any
-        # Host header the operator did not list ends that. The container's own healthcheck always gets in.
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*cfg.allowed_hosts, "localhost", "127.0.0.1", "[::1]"])
 
     @app.middleware("http")
     async def auth_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -157,6 +172,25 @@ def _api_app() -> FastAPI:
     return app
 
 
+_INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+
+
+def page_csp(html: str) -> str:
+    """The page's content policy: scripts from this app only, plus the inline ones it was built with, by hash.
+
+    Styles stay open to inline ones, which Mantine writes on nearly every element.
+    """
+    hashes = "".join(
+        f" 'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'"
+        for script in _INLINE_SCRIPT.findall(html)
+    )
+    return (
+        f"default-src 'self'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+        "frame-ancestors 'self'"
+    )
+
+
 def _mount_spa(app: FastAPI) -> None:
     cfg = get_config()
     static_dir = cfg.static_dir
@@ -184,13 +218,16 @@ def _mount_spa(app: FastAPI) -> None:
                     {"Cache-Control": "public, max-age=31536000, immutable"} if path.startswith("assets/") else None
                 )
                 return FileResponse(candidate, headers=headers)
-        return HTMLResponse(index_html(), headers={"Cache-Control": "no-cache"})
+        html = index_html()
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache", "Content-Security-Policy": page_csp(html)})
 
 
 def create_app() -> FastAPI:
     cfg = get_config()
+    host_patterns(cfg.allowed_hosts)  # a bad entry stops the start, not the first request
     inner = _api_app()
     if not cfg.url_base:
+        inner.add_middleware(FrontDoor)  # added last, so it runs first
         return inner
     outer = FastAPI(lifespan=inner.router.lifespan_context, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -200,4 +237,5 @@ def create_app() -> FastAPI:
         return "pong"
 
     outer.mount(cfg.url_base, inner)
+    outer.add_middleware(FrontDoor)
     return outer

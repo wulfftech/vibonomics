@@ -8,9 +8,18 @@ import sys
 import pytest
 
 from vibonomics import __main__ as entry
+from vibonomics.config import get_config
+
+
+@pytest.fixture(autouse=True)
+def _fresh_config():
+    get_config.cache_clear()
+    yield
+    get_config.cache_clear()
 
 
 def _run(monkeypatch) -> dict:
+    get_config.cache_clear()
     seen: dict = {}
     monkeypatch.setattr(entry.uvicorn, "run", lambda *args, **kwargs: seen.update(kwargs))
     monkeypatch.setattr(sys, "argv", ["vibonomics"])
@@ -18,24 +27,28 @@ def _run(monkeypatch) -> dict:
     return seen
 
 
-def test_forwarded_headers_are_trusted_from_every_address_by_default(monkeypatch):
-    # The deployed container sits behind a proxy on another address, so the default must not change.
+def test_forwarded_headers_are_trusted_from_no_address_by_default(monkeypatch):
+    # A client can write them itself, and the login limit counts by the address they give.
     monkeypatch.delenv("VIBONOMICS_FORWARDED_ALLOW_IPS", raising=False)
+    # uvicorn reads this one when it is handed None.
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
     seen = _run(monkeypatch)
-    assert seen["proxy_headers"] is True
-    assert seen["forwarded_allow_ips"] == "*"
+    assert seen["proxy_headers"] is False
+    assert seen["forwarded_allow_ips"] == ""
 
 
 @pytest.mark.parametrize("value", ["", "   "])
 def test_a_blank_setting_keeps_the_default(monkeypatch, value):
     # docker-compose passes an unset variable through as an empty string.
     monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", value)
-    assert _run(monkeypatch)["forwarded_allow_ips"] == "*"
+    assert _run(monkeypatch)["proxy_headers"] is False
 
 
-def test_the_operator_can_narrow_who_may_set_forwarded_headers(monkeypatch):
-    monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", " 127.0.0.1, 192.168.10.2 ")
-    assert _run(monkeypatch)["forwarded_allow_ips"] == "127.0.0.1, 192.168.10.2"
+def test_the_operator_names_who_may_set_forwarded_headers(monkeypatch):
+    monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", " 127.0.0.1, 192.0.2.2 ")
+    seen = _run(monkeypatch)
+    assert seen["proxy_headers"] is True
+    assert seen["forwarded_allow_ips"] == "127.0.0.1, 192.0.2.2"
 
 
 def _access_record(path: str) -> logging.LogRecord:
