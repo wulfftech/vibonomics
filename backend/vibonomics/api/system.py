@@ -33,14 +33,14 @@ class SystemStatus(BaseModel):
 
 
 @router.get("/api/system/status", response_model=SystemStatus)
-def system_status(session: Session = Depends(get_session)) -> SystemStatus:
+def system_status(request: Request, session: Session = Depends(get_session)) -> SystemStatus:
     settings = load_settings(session)
     cfg = get_config()
     return SystemStatus(
         version=__version__,
         instance_name=settings.general.instance_name,
         url_base=cfg.url_base,
-        sandbox_mode=effective_sandbox_mode(settings),
+        sandbox_mode=effective_sandbox_mode(settings) if is_authenticated(request) else "",
         auth_enabled=bool(cfg.password),
         running_jobs=[k for k in KINDS if is_running(k)],
     )

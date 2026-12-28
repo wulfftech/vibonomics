@@ -46,7 +46,8 @@ class RefreshStatus(BaseModel):
 def _run_out(run: RefreshRun, request: Request) -> RefreshRunOut:
     out = RefreshRunOut.model_validate(run, from_attributes=True)
     if not is_authenticated(request):
-        out.message = None  # a provider's error text, which can quote the end of a key
+        # The message is a provider's error text, which can quote the end of a key.
+        return out.model_copy(update={"message": None, "stats": {}})
     return out
 
 

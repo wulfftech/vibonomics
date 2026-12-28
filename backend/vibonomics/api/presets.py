@@ -396,12 +396,15 @@ def _plan_out(plan: Plan) -> PresetPlanOut:
 async def preset_state(request: Request) -> PresetStateOut:
     """What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.
 
-    A visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.
+    A visitor gets what each preset points at, and nothing of its runs: a message can name the template a preset
+    copies and the values of its guardrails.
     """
     out = _state_out(await asyncio.to_thread(presets.read_state))
     if not is_authenticated(request):
-        for slug in out.slugs.values():
-            slug.last_message = None
+        out.slugs = {
+            slug: PresetSlugStateOut(model_id=s.model_id, version=s.version, applied_at=s.applied_at)
+            for slug, s in out.slugs.items()
+        }
     return out
 
 

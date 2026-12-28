@@ -3,9 +3,9 @@
 When enabled, every ``/api`` route except the auth endpoints and ``/ping`` needs a signed session
 cookie. Put Vibonomics behind your reverse proxy's auth instead if you already have one.
 
-With ``VIBONOMICS_OPEN_READ`` as well, visitors without a session can read: every GET, and the one POST
-that only reads. Anything else changes something, and needs the password. A new route is therefore
-protected until it is listed here.
+With ``VIBONOMICS_OPEN_READ`` as well, visitors without a session can read models, prices, scores and test results:
+the routes in ``VISITOR_ROUTES`` and nothing else, reads included. A new route is therefore protected until it is
+listed here, and ``tests/test_visitor_view.py`` pins the list and every field a visitor gets.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 import threading
 import time
@@ -41,9 +42,28 @@ DEVICE_COOKIE = "vibonomics_device"
 DEVICE_MAX_AGE = 365 * 24 * 3600
 REVOKED_KEY = "revoked_sessions"
 
-# What a visitor without a session may do when ``VIBONOMICS_OPEN_READ`` is on.
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-READ_ONLY_POSTS = frozenset({"/api/models/value"})
+# What a visitor without a session may call when ``VIBONOMICS_OPEN_READ`` is on. A route here that holds more than a
+# visitor may see checks ``is_authenticated`` and builds the visitor's answer from named fields.
+VISITOR_ROUTES = frozenset(
+    {
+        ("GET", "/api/evals/runs"),
+        ("GET", "/api/evals/runs/{run_id}"),
+        ("GET", "/api/evals/suites"),
+        ("GET", "/api/events"),
+        ("GET", "/api/models"),
+        ("GET", "/api/models/{model_pk}"),
+        ("GET", "/api/models/{model_pk}/snippets"),
+        ("GET", "/api/presets/state"),
+        ("GET", "/api/refresh/status"),
+        ("GET", "/api/settings"),
+        ("GET", "/api/system/status"),
+        ("POST", "/api/models/value"),
+    }
+)
+_VISITOR_PATTERNS = tuple(
+    (method, re.compile(re.sub(r"\{\w+\}", "[^/]+", template))) for method, template in sorted(VISITOR_ROUTES)
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -65,9 +85,7 @@ def open_read() -> bool:
 
 def anonymous_allowed(method: str, path: str) -> bool:
     """Whether a request with no session may go through when reading is open."""
-    if method in READ_METHODS:
-        return True
-    return method == "POST" and path.rstrip("/") in READ_ONLY_POSTS
+    return any(method == m and pattern.fullmatch(path) for m, pattern in _VISITOR_PATTERNS)
 
 
 def _host_key(netloc: str) -> str:

@@ -122,6 +122,32 @@ describe('useLogout', () => {
     expect(client.getQueryData(keys.settings)).toBeUndefined();
   });
 
+  it('drops what a visitor may not ask for even while a page still watches it', async () => {
+    const ownerCalls = () => mocks.get.mock.calls.filter(([path]) => path === '/api/providers').length;
+    let logout: () => void = () => undefined;
+    // As the Models page does it: the query stays, and is switched off for a visitor.
+    function Watching() {
+      const canChange = useCanChange();
+      const providers = useQuery({
+        queryKey: keys.providers,
+        queryFn: () => mocks.get('/api/providers'),
+        enabled: canChange,
+      });
+      const mutation = useLogout();
+      logout = () => mutation.mutate();
+      return <div>{providers.data === undefined ? 'nothing' : 'balances'}</div>;
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Watching />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('balances');
+    act(() => logout());
+    await screen.findByText('nothing');
+    expect(ownerCalls()).toBe(1);
+  });
+
   it('keeps a page that stays mounted listening to later invalidations', async () => {
     const page = mountPage();
     await waitFor(() => expect(modelCalls()).toBe(1));

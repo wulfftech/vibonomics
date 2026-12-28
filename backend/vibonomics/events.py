@@ -43,10 +43,13 @@ def publish(event: str, data: dict[str, Any] | None = None) -> None:
 Viewer = Literal["owner", "visitor"] | None
 
 
+# The rest is withheld, a refresh's ``message`` above all: a provider's error text can quote the end of a key.
+VISITOR_FIELDS = frozenset({"kind", "run_id", "status", "provider", "done", "total", "current"})
+
+
 def _for_visitor(message: str) -> str:
-    """The event without its ``message``: a provider's error text, which can quote the end of a key."""
     event = json.loads(message)
-    event["data"].pop("message", None)
+    event["data"] = {key: value for key, value in event["data"].items() if key in VISITOR_FIELDS}
     return json.dumps(event)
 
 

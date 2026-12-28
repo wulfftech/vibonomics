@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -21,6 +21,7 @@ from ..providers.registry import get_adapter_class
 from ..scoring import ModelScores, compute_scores, own_test_scores, score_key
 from ..settings_store import AppSettings, UsageProfile, load_settings
 from ..snippets import Routing, SnippetContext, generate
+from .auth import is_authenticated
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
@@ -243,6 +244,24 @@ class SnippetOut(BaseModel):
     docs_url: str | None = None
 
 
+# What a provider's public endpoint listing says of each endpoint.
+_ENDPOINT_FIELDS = (
+    "provider",
+    "tag",
+    "quantization",
+    "input",
+    "output",
+    "cache_read",
+    "discount",
+    "uptime_1d",
+    "service_tier",
+    "params",
+    "max_completion_tokens",
+    "context_length",
+    "status",
+)
+
+
 class ModelDetail(BaseModel):
     row: ModelRow
     description: str | None
@@ -258,16 +277,19 @@ class ModelDetail(BaseModel):
     attributions: list[str]
 
 
-def build_snippets(m: Model, provider: ProviderConfig, routing: Routing | None = None) -> list[SnippetOut]:
+def build_snippets(
+    m: Model, provider: ProviderConfig, routing: Routing | None = None, *, visitor: bool = False
+) -> list[SnippetOut]:
+    """The config snippets for one model. A visitor gets none for a provider with its own Base URL, which they name."""
     cls = get_adapter_class(provider.type)
-    if cls is None:
+    if cls is None or (visitor and provider.base_url):
         return []
     spec = cls.spec
     # The adapter knows where this account's key works (Moonshot's China platform, Z.ai's coding endpoint) and how
     # OpenCode serves one model; it needs nothing from the catalogue to say so.
     adapter = cls(resolve(provider), FetchContext(catalog=ModelsDevCatalog({}), settings=AppSettings()))
     extra = m.extra or {}
-    # Snippets reach visitors of an open-read instance, so a custom URL goes out without its credentials or query.
+    # Snippets are for pasting elsewhere, so a custom URL goes out without its credentials or query.
     base_url = public_url(adapter.base_url)
     anthropic_url = adapter.anthropic_base_url
     route = adapter.model_route(extra)
@@ -299,6 +321,7 @@ def build_snippets(m: Model, provider: ProviderConfig, routing: Routing | None =
 @router.get("/{model_pk}/snippets", response_model=list[SnippetOut])
 def model_snippets(
     model_pk: int,
+    request: Request,
     variant: Literal["floor", "nitro"] | None = None,
     provider: str | None = None,
     fallbacks: bool = False,
@@ -316,20 +339,21 @@ def model_snippets(
         raise HTTPException(422, "This model id already carries a variant")
     if provider and provider not in {e.get("tag") for e in (m.extra or {}).get("endpoints") or []}:
         raise HTTPException(422, "Unknown provider endpoint for this model")
-    return build_snippets(m, m.provider, Routing(variant=variant, provider=provider, allow_fallbacks=fallbacks))
+    routing = Routing(variant=variant, provider=provider, allow_fallbacks=fallbacks)
+    return build_snippets(m, m.provider, routing, visitor=not is_authenticated(request))
 
 
 @router.get("/{model_pk}", response_model=ModelDetail)
-async def model_detail(model_pk: int) -> ModelDetail:
+async def model_detail(model_pk: int, request: Request) -> ModelDetail:
     try:
         catalog = await load_catalog()
     except FetchError:
         catalog = None  # it only supplies a fallback description; the details are worth showing without one
     # The rest is queries and scoring over every benchmark row: off the loop, as list_models is.
-    return await run_in_threadpool(_model_detail, model_pk, catalog)
+    return await run_in_threadpool(_model_detail, model_pk, catalog, not is_authenticated(request))
 
 
-def _model_detail(model_pk: int, catalog: ModelsDevCatalog | None) -> ModelDetail:
+def _model_detail(model_pk: int, catalog: ModelsDevCatalog | None, visitor: bool = False) -> ModelDetail:
     with session_scope() as session:
         m = session.get(Model, model_pk)
         if m is None:
@@ -400,7 +424,10 @@ def _model_detail(model_pk: int, catalog: ModelsDevCatalog | None) -> ModelDetai
                     (o.price.input or 0) + (o.price.output or 0),
                 ),
             ),
-            endpoints=list((m.extra or {}).get("endpoints") or []),
+            endpoints=[
+                {name: endpoint[name] for name in _ENDPOINT_FIELDS if name in endpoint}
+                for endpoint in (m.extra or {}).get("endpoints") or []
+            ],
             tests=[
                 TestResultOut(
                     run_id=t.run_id,
@@ -413,6 +440,6 @@ def _model_detail(model_pk: int, catalog: ModelsDevCatalog | None) -> ModelDetai
                 )
                 for t in tests
             ],
-            snippets=build_snippets(m, provider),
+            snippets=build_snippets(m, provider, visitor=visitor),
             attributions=attributions,
         )

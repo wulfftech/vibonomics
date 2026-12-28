@@ -185,16 +185,35 @@ def _visitor_presets(presets_: PresetsSettings) -> PresetsSettings:
     )
 
 
+def _for_visitor(out: SettingsOut) -> SettingsOut:
+    """What the read-only pages need: how the table is scored and shown, the score sources in use, and the presets.
+
+    Everything else holds a neutral value, not the instance's: refresh and test settings are the defaults, no key is
+    said to be set, and there is no revision, which would tell when a withheld setting changes.
+    """
+    return SettingsOut(
+        settings=AppSettings(
+            general=out.settings.general,
+            highlight=out.settings.highlight,
+            scoring=out.settings.scoring,
+            presets=_visitor_presets(out.settings.presets),
+        ),
+        sources=[
+            source.model_copy(update={"key_set": False, "key_from_provider": False, "key_hint": None})
+            for source in out.sources
+            if source.enabled
+        ],
+        sandbox=SandboxInfo(effective_mode="", sidecar_url_set=False),
+        auth_enabled=out.auth_enabled,
+        secret_key_from_env=False,
+        revision=None,
+    )
+
+
 @router.get("", response_model=SettingsOut)
 def get_settings(request: Request, session: Session = Depends(get_session)) -> SettingsOut:
     out = _out(session, load_settings(session))
-    if not is_authenticated(request):
-        # A visitor with no session sees which keys are set, never the end of one.
-        for source in out.sources:
-            source.key_hint = None
-        out.settings.presets = _visitor_presets(out.settings.presets)
-        out.revision = None  # it would tell a visitor when the withheld settings change
-    return out
+    return out if is_authenticated(request) else _for_visitor(out)
 
 
 @router.put("", response_model=SettingsOut)

@@ -136,12 +136,26 @@ def _run_out(run: EvalRun) -> EvalRunOut:
     )
 
 
+_VISITOR_TARGET = ("score", "tasks", "passed", "errors", "ungraded", "tokens", "cost", "assessment")
+
+
 def _for_visitor(run: EvalRunOut) -> EvalRunOut:
-    """``run`` without a provider's error text, which can quote the end of a key."""
-    summary = dict(run.summary)
-    if summary.pop("judge_error", None) is not None:
-        summary.pop("note", None)  # it repeats the judge's error
-    return run.model_copy(update={"error": None, "summary": summary})
+    """``run`` as a visitor sees it: its results, without a provider's error text, which can quote the end of a key.
+
+    Built from the fields to show, so one added to the summary later is withheld until it is named here.
+    """
+    summary: dict[str, Any] = {
+        "targets": {
+            key: {name: target.get(name) for name in _VISITOR_TARGET if name in target}
+            for key, target in (run.summary.get("targets") or {}).items()
+            if isinstance(target, dict)
+        }
+    }
+    # With a judge error the note repeats it.
+    if run.summary.get("note") and not run.summary.get("judge_error"):
+        summary["note"] = run.summary["note"]
+    progress = {name: run.progress[name] for name in ("done", "total", "current") if name in run.progress}
+    return run.model_copy(update={"error": None, "summary": summary, "progress": progress})
 
 
 def _result_out(r: EvalResult, with_transcript: bool) -> EvalResultOut:

@@ -33,7 +33,6 @@ from ..subscriptions import (
     normalize_statusline,
     store_snapshot,
 )
-from .auth import is_authenticated
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/subscription", tags=["subscription"])
@@ -170,10 +169,7 @@ def _snapshot_out(received_at: datetime, payload: dict[str, Any]) -> SnapshotOut
 @router.get("/claude", response_model=ClaudeSubscriptionOut)
 def claude_subscription(request: Request, session: Session = Depends(get_session)) -> ClaudeSubscriptionOut:
     settings = load_settings(session)
-    # The token lets anyone post usage figures, so a visitor with no session gets the usage and no token (and
-    # none is minted for them).
-    reveal = is_authenticated(request)
-    token = _token(session, settings) if reveal else ""
+    token = _token(session, settings)
     latest = latest_snapshot(session, "claude")
     snapshot = _snapshot_out(*latest) if latest is not None else None
     base = _public_base(request)
@@ -190,7 +186,7 @@ def claude_subscription(request: Request, session: Session = Depends(get_session
         snapshot=snapshot,
         ingest_path="/api/subscription/ingest/claude",
         ingest_token=token,
-        statusline_command=command if reveal else "",
+        statusline_command=command,
         docs_url=DOCS_URL,
         note=(
             "Subscriptions have no dollar balance. The windows are the rolling 5-hour and weekly limits (cloud "

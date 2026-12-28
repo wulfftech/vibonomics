@@ -44,3 +44,10 @@ def test_the_stream_ends_when_the_session_does():
     answers = iter(["owner", None])
     assert len(_run(lambda: next(answers), FAILED, FAILED)) == 1
     assert not events._subscribers
+
+
+def test_a_visitor_gets_only_named_fields_of_an_event():
+    data = {"kind": "models", "run_id": 1, "status": "ok", "provider": "Groq", "done": 1, "total": 2, "current": "x"}
+    assert _run(lambda: "visitor", ("later.event", {**data, "later_field": "MARKER"})) == [
+        {"event": "later.event", "data": data}
+    ]

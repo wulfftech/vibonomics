@@ -200,7 +200,8 @@ export interface paths {
          * Preset State
          * @description What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.
          *
-         *     A visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.
+         *     A visitor gets what each preset points at, and nothing of its runs: a message can name the template a preset
+         *     copies and the values of its guardrails.
          */
         get: operations["preset_state_api_presets_state_get"];
         put?: never;
@@ -381,7 +382,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Providers */
+        /**
+         * List Providers
+         * @description The configured providers, with balances, addresses and error text. Not for visitors (``auth.VISITOR_ROUTES``).
+         */
         get: operations["list_providers_api_providers_get"];
         put?: never;
         /** Create Provider */

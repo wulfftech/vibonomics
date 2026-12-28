@@ -6,7 +6,7 @@ import asyncio
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,14 +15,14 @@ from .. import crypto, events
 from ..catalog.modelsdev import load_catalog
 from ..db import get_session, session_scope
 from ..hosts import url_origin
-from ..http import FetchError, public_url
+from ..http import FetchError
 from ..jobs import is_running, run_job, spawn
 from ..orm import Balance, ProviderConfig
 from ..provider_service import env_keys_go_to, env_locked, key_hint, resolve, resolve_draft
 from ..providers.base import FetchContext, ResolvedProvider
 from ..providers.registry import all_specs, get_adapter_class
 from ..settings_store import load_settings
-from .auth import auth_enabled, is_authenticated
+from .auth import auth_enabled
 
 router = APIRouter(prefix="/api/providers", tags=["providers"])
 
@@ -210,27 +210,15 @@ def _provider_out(p: ProviderConfig, session: Session) -> ProviderOut:
 
 
 @router.get("", response_model=list[ProviderOut])
-def list_providers(request: Request, session: Session = Depends(get_session)) -> list[ProviderOut]:
+def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]:
+    """The configured providers, with balances, addresses and error text. Not for visitors (``auth.VISITOR_ROUTES``)."""
     providers = session.scalars(select(ProviderConfig).order_by(ProviderConfig.name)).all()
-    out = [_provider_out(p, session) for p in providers]
-    if not is_authenticated(request):
-        # A visitor with no session sees which keys are set, never the end of one, and a base URL without the
-        # user:password@ or ?token= a gateway may need. A key's label is withheld too: OpenRouter sends it as a
-        # masked copy of the key, which is the same end the hints hide. A provider's error text can quote it too.
-        out = [
-            p.model_copy(
-                update={
-                    "api_key_hint": None,
-                    "mgmt_key_hint": None,
-                    "extra_key_hint": None,
-                    "last_refresh_message": None,
-                    "base_url": public_url(p.base_url) if p.base_url else p.base_url,
-                    "balance": p.balance.model_copy(update={"key_label": None, "message": None}) if p.balance else None,
-                }
-            )
-            for p in out
-        ]
-    return out
+    return [_provider_out(p, session) for p in providers]
+
+
+def _check_base_url(base_url: str | None) -> None:
+    if (base_url or "").strip() and url_origin(base_url) is None:
+        raise HTTPException(400, BAD_BASE_URL)
 
 
 def _apply_secret(current: str | None, new_value: str | None) -> str | None:
@@ -246,6 +234,7 @@ def create_provider(body: ProviderIn, session: Session = Depends(get_session)) -
         raise HTTPException(400, f"Unknown provider type '{body.type}'")
     if cls.spec.custom and not body.base_url:
         raise HTTPException(400, "A base URL is required for custom providers")
+    _check_base_url(body.base_url)
     p = ProviderConfig(
         type=body.type,
         name=(body.name or cls.spec.name).strip(),
@@ -262,6 +251,7 @@ def create_provider(body: ProviderIn, session: Session = Depends(get_session)) -
     return _provider_out(p, session)
 
 
+BAD_BASE_URL = "The Base URL must be an address such as https://llm.example.com/v1."
 ENV_KEY_MOVE = "This provider's key comes from the environment. Set VIBONOMICS_PASSWORD to point it at another host."
 
 
@@ -288,6 +278,8 @@ def update_provider(provider_id: int, body: ProviderUpdate, session: Session = D
     if p is None:
         raise HTTPException(404, "Provider not found")
     if body.base_url is not None:
+        if body.base_url.strip() != (p.base_url or ""):
+            _check_base_url(body.base_url)
         _forget_keys_on_a_move(p, body.base_url)  # before anything changes, and before the keys sent with it are set
     if body.name is not None:
         p.name = body.name.strip() or p.name

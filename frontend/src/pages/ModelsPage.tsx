@@ -6,7 +6,7 @@ import { useEventStream } from '../api/eventStream';
 import { useModels } from '../api/models';
 import { useProviders } from '../api/providers';
 import { useSettings } from '../api/settings';
-import { useTriggerRefresh } from '../api/system';
+import { useCanChange, useTriggerRefresh } from '../api/system';
 import type { RefreshKind } from '../api/types';
 import { ChangeOnly, ReadOnlyNote } from '../components/ChangeOnly';
 import { ErrorState, LoadingState } from '../components/DataState';
@@ -108,8 +108,11 @@ function SelectionBar({ count, onTest, onClear }: { count: number; onTest: () =>
 }
 
 export function ModelsPage() {
+  const canChange = useCanChange();
   const models = useModels();
-  const providers = useProviders();
+  // Balances, addresses and errors are the owner's; a visitor's filter options come from the models themselves.
+  const providerList = useProviders(canChange);
+  const providers = canChange ? providerList.data : undefined;
   const settings = useSettings();
   const countId = useId();
 
@@ -143,12 +146,12 @@ export function ModelsPage() {
   const measureModels = useMemo(() => foldOpenCodeOffers(enriched), [enriched]);
 
   const search = useDeferredValue(filters.search);
-  const opencodeKey = hasOpenCodeKey(providers.data);
+  const opencodeKey = hasOpenCodeKey(providers);
   const { chips, nonBatchOnly, providers: providerFilter, minContext, groupBy, sort } = filters;
   const { hideRestricted } = applicableFilters(filters, opencodeKey);
   const providerOptions = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const provider of providers.data ?? []) {
+    for (const provider of providers ?? []) {
       if (provider.enabled) {
         seen.set(String(provider.id), provider.name);
       }
@@ -157,7 +160,7 @@ export function ModelsPage() {
       seen.set(String(row.provider_id), row.provider_name);
     }
     return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [providers.data, data]);
+  }, [providers, data]);
 
   // As the box ticks them: a saved id whose provider is gone filters nothing.
   const providerIds = useMemo(
@@ -288,7 +291,7 @@ export function ModelsPage() {
         </Group>
       </Group>
 
-      {providers.data && <BalancesStrip providers={providers.data} />}
+      {providers && <BalancesStrip providers={providers} />}
 
       <ModelFiltersBar
         filters={filters}

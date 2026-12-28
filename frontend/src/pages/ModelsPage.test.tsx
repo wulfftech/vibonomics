@@ -70,15 +70,17 @@ vi.mock('../api/models', () => ({
     isError: false,
   }),
 }));
-vi.mock('../api/providers', () => ({ useProviders: () => ({ data: [] }) }));
+let canChange = true;
+const useProviders = vi.fn<(enabled: boolean) => { data: unknown[] }>(() => ({ data: [] }));
+vi.mock('../api/providers', () => ({ useProviders: (enabled: boolean) => useProviders(enabled) }));
 vi.mock('../api/settings', () => ({ useSettings: () => ({ data: undefined }) }));
 vi.mock('../api/system', () => ({
   useTriggerRefresh: () => ({ isPending: false, mutate: () => undefined }),
-  useCanChange: () => true,
+  useCanChange: () => canChange,
 }));
 vi.mock('../api/eventStream', () => ({ useEventStream: () => ({ markRequested: () => undefined }) }));
 // The pieces below are tested on their own; this test is about the count under the table.
-vi.mock('../components/models/BalancesStrip', () => ({ BalancesStrip: () => null }));
+vi.mock('../components/models/BalancesStrip', () => ({ BalancesStrip: () => <div>balances</div> }));
 vi.mock('../components/models/ModelFiltersBar', () => ({ ModelFiltersBar: () => null }));
 vi.mock('../components/models/ModelTable', () => ({ ModelTable: () => null }));
 vi.mock('../components/ModelDetailsModal', () => ({ ModelDetailsModal: () => null }));
@@ -89,6 +91,7 @@ vi.mock('../components/TestRunsModal', () => ({ TestRunsModal: () => null }));
 describe('ModelsPage', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    canChange = true;
     models = [
       row({ id: 1, name: 'Alpha' }),
       row({ id: 2, name: 'Alpha (batch)', model_id: 'acme/alpha:batch' }),
@@ -106,6 +109,22 @@ describe('ModelsPage', () => {
     );
     // Alpha, plus Kimi K3 on Console (with Go folded into it) and on OpenRouter: 3 of 5 rows.
     expect(screen.getByText(/Showing 3 of 5 models/)).toBeTruthy();
+  });
+
+  it('neither asks for nor shows balances to a visitor', () => {
+    const page = () => (
+      <MantineProvider>
+        <ModelsPage />
+      </MantineProvider>
+    );
+    const { rerender } = render(page());
+    expect(screen.getByText('balances')).toBeInTheDocument();
+    canChange = false;
+    rerender(page());
+    // The answer it fetched as the owner is still there to be shown by mistake.
+    expect(screen.queryByText('balances')).toBeNull();
+    expect(useProviders).toHaveBeenLastCalledWith(false);
+    expect(screen.getByText(/Showing 3 of 5 models/)).toBeInTheDocument();
   });
 
   it('ignores a saved provider filter that names only providers that are gone, as the filter box does', () => {

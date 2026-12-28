@@ -295,26 +295,12 @@ describe('UsagePage', () => {
     expect(screen.queryByRole('table', { name: 'By model' })).toBeNull();
   });
 
-  it('does not offer a visitor a key form they cannot use', async () => {
+  it('gives a visitor the login and asks for nothing', () => {
     canChange = false;
-    serve(
-      spend({
-        accounts: [
-          {
-            id: 1,
-            name: 'OpenRouter',
-            has_management_key: false,
-            last_synced: null,
-            first_date: null,
-            last_date: null,
-          },
-        ],
-        daily: [],
-      }),
-    );
+    serve(spend());
     renderPage();
-    expect(await screen.findByText('Spend history needs a management key')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Add a management key' })).toBeNull();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(usageUrls()).toEqual([]);
   });
 
   it('names what failed and offers a retry', async () => {
@@ -347,14 +333,6 @@ describe('UsagePage', () => {
       const call = fetchMock.mock.calls.find(([url]) => url === 'api/refresh');
       expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ kinds: ['usage'] });
     });
-  });
-
-  it('offers a visitor no fetch', async () => {
-    canChange = false;
-    serve(spend({ daily: [], models: [], keys: [], other_keys: null, since: null, until: null, totals: bucket() }));
-    renderPage();
-    expect(await screen.findByText('No activity stored yet')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Fetch spend history' })).toBeNull();
   });
 });
 

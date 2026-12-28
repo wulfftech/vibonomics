@@ -283,7 +283,9 @@ async def _run(run_id: int) -> None:
                 # Errored and ungraded results have no grade; they must not average in as zero.
                 "score": float(result["score"]) if status in GRADED_STATUSES else None,
                 "status": status,
-                "notes": result.get("judge_notes") or result.get("error"),
+                # Not the error: a provider's text can quote the end of a key, and the judge's assessment, which
+                # visitors may read, would repeat it.
+                "notes": result.get("judge_notes"),
             }
         )
         done += 1

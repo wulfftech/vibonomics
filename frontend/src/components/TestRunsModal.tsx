@@ -22,6 +22,7 @@ import { notifications } from '@mantine/notifications';
 import { ChevronDown, ChevronRight, CircleAlert, Info, Square, Trash } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { isActiveRun, useCancelRun, useDeleteRun, useJudges, useRun, useRuns, useSuites } from '../api/evals';
+import { useCanChange } from '../api/system';
 import type { EvalResultOut, EvalRunOut } from '../api/types';
 import { compactCount, dateTime, DASH, duration, integer, money, relativeTime } from '../lib/format';
 import { isGraded, statusColor, statusLabel } from '../lib/status';
@@ -329,7 +330,7 @@ function RunDetail({
   onDeleted: () => void;
 }) {
   const detail = useRun(runId);
-  const judges = useJudges();
+  const judges = useJudges(useCanChange());
   const cancel = useCancelRun();
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
 

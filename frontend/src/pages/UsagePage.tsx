@@ -21,6 +21,7 @@ import { useSpend } from '../api/usage';
 import { useCanChange, useTriggerRefresh } from '../api/system';
 import type { SpendOut } from '../api/types';
 import { ErrorState, LoadingState } from '../components/DataState';
+import { LoginCard } from '../components/LoginScreen';
 import { TipTarget } from '../components/TipTarget';
 import { BreakdownTable, type BreakdownRow } from '../components/usage/BreakdownTable';
 import { CREDIT_ONLY } from '../components/usage/creditOnly';
@@ -72,12 +73,26 @@ function Empty({ title, action }: { title: string; action?: ReactNode }) {
   );
 }
 
-/** What OpenRouter has charged this account: how much, in what, and what a token cost. */
+/** Spend is the owner's: a visitor to an instance that is open to read gets the login here, as on Settings. */
 export function UsagePage() {
+  if (!useCanChange()) {
+    return (
+      <Stack gap="lg">
+        <Title order={1} size="h2">
+          Usage
+        </Title>
+        <LoginCard note="Usage needs the password." />
+      </Stack>
+    );
+  }
+  return <Spend />;
+}
+
+/** What OpenRouter has charged this account: how much, in what, and what a token cost. */
+function Spend() {
   const [days, setDays] = useState(30);
   const [providerId, setProviderId] = useState<number | null>(null);
   const [key, setKey] = useState<string | null>(null);
-  const canChange = useCanChange();
   const spend = useSpend({ days, providerId, key });
   const refresh = useTriggerRefresh();
 
@@ -110,11 +125,9 @@ export function UsagePage() {
         <Empty
           title="No OpenRouter account"
           action={
-            canChange && (
-              <Button component={Link} to="/settings/providers" variant="light" leftSection={<Plus size={16} />}>
-                Add an OpenRouter provider
-              </Button>
-            )
+            <Button component={Link} to="/settings/providers" variant="light" leftSection={<Plus size={16} />}>
+              Add an OpenRouter provider
+            </Button>
           }
         />
       </Stack>
@@ -127,16 +140,14 @@ export function UsagePage() {
         <Empty
           title="Spend history needs a management key"
           action={
-            canChange && (
-              <Button
-                component={Link}
-                to="/settings/providers?edit=openrouter"
-                variant="light"
-                leftSection={<KeyRound size={16} />}
-              >
-                Add a management key
-              </Button>
-            )
+            <Button
+              component={Link}
+              to="/settings/providers?edit=openrouter"
+              variant="light"
+              leftSection={<KeyRound size={16} />}
+            >
+              Add a management key
+            </Button>
           }
         />
       </Stack>
@@ -209,11 +220,9 @@ export function UsagePage() {
         <Empty
           title="No activity stored yet"
           action={
-            canChange && (
-              <Button loading={refresh.isPending} onClick={fetchNow}>
-                Fetch spend history
-              </Button>
-            )
+            <Button loading={refresh.isPending} onClick={fetchNow}>
+              Fetch spend history
+            </Button>
           }
         />
       </Stack>

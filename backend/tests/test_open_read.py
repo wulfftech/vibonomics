@@ -41,11 +41,9 @@ def _logged_in(client: TestClient) -> TestClient:
 def test_visitors_can_read(client):
     for path in (
         "/api/models",
-        "/api/providers",
         "/api/settings",
         "/api/system/status",
         "/api/evals/runs",
-        "/api/usage",
     ):
         assert client.get(path).status_code == 200, path
 
@@ -155,7 +153,7 @@ def test_a_visitor_gets_only_what_the_read_only_page_shows_of_a_preset(client):
         presets = seen.json()["settings"]["presets"]
         assert presets["blocked_models"] == presets["blocked_providers"] == []
         assert [(i["slug"], i["profile"]) for i in presets["items"]] == [(item.slug, "chat")]
-        assert state.json()["slugs"][item.slug]["last_status"] == "blocked"
+        assert state.json()["slugs"][item.slug]["last_status"] is None
         _logged_in(client)
         owner = client.get("/api/settings").json()["settings"]["presets"]
         assert owner["items"][0]["guardrails"]["system_prompt"] == "MARKER-prompt"
@@ -203,7 +201,9 @@ def test_a_visitor_does_not_get_a_providers_error_text(client):
         client.post("/api/auth/logout")
         for path in paths:
             response = client.get(path)
-            assert response.status_code == 200 and "MARKER" not in response.text, path
+            closed = path in ("/api/providers", "/api/refresh/runs")
+            assert response.status_code == (401 if closed else 200), path
+            assert "MARKER" not in response.text, path
     finally:
         _logged_in(client).delete(f"/api/providers/{provider_id}")
         with session_scope() as session:
@@ -241,89 +241,11 @@ def test_a_route_added_later_is_protected_until_it_is_listed(client):
     assert checked >= len(CHANGES)
 
 
-def test_a_visitor_sees_which_keys_are_set_but_not_their_ends(client):
-    _logged_in(client)
-    created = client.post(
-        "/api/providers",
-        json={"type": "openrouter", "name": "Open read test", "enabled": False, "api_key": "sk-test-1234567890abcd"},
-    )
-    assert created.status_code == 201
-    provider_id = created.json()["id"]
-    try:
-        mine = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
-        assert mine["api_key_set"] is True
-        assert mine["api_key_hint"]
-
-        client.post("/api/auth/logout")
-        theirs = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
-        assert theirs["api_key_set"] is True
-        assert theirs["api_key_hint"] is None
-        assert theirs["mgmt_key_hint"] is None
-        assert theirs["extra_key_hint"] is None
-    finally:
-        _logged_in(client).delete(f"/api/providers/{provider_id}")
-
-
-def test_a_visitor_does_not_get_a_keys_label_in_the_balance(client):
-    # OpenRouter's key label is a masked copy of the key, which the hints beside it hide from visitors.
-    _logged_in(client)
-    created = client.post(
-        "/api/providers", json={"type": "openrouter", "name": "Open read label test", "enabled": False}
-    )
-    assert created.status_code == 201
-    provider_id = created.json()["id"]
-    with session_scope() as session:
-        session.add(Balance(provider_config_id=provider_id, status="ok", key_label="sk-or-v1-abc...xyz"))
-    try:
-        mine = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
-        assert mine["balance"]["key_label"] == "sk-or-v1-abc...xyz"
-
-        client.post("/api/auth/logout")
-        response = client.get("/api/providers")
-        theirs = next(p for p in response.json() if p["id"] == provider_id)
-        assert theirs["balance"]["status"] == "ok"
-        assert theirs["balance"]["key_label"] is None
-        assert "sk-or-v1-abc" not in response.text
-    finally:
-        _logged_in(client).delete(f"/api/providers/{provider_id}")
-
-
-def test_a_visitor_gets_a_base_url_without_its_credentials(client):
-    _logged_in(client)
-    created = client.post(
-        "/api/providers",
-        json={
-            "type": "custom-openai",
-            "name": "Open read url test",
-            "enabled": False,
-            "base_url": "https://admin:s3cret@gateway.example:8443/v1?token=abc123",
-        },
-    )
-    assert created.status_code == 201
-    provider_id = created.json()["id"]
-    try:
-        mine = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
-        assert mine["base_url"] == "https://admin:s3cret@gateway.example:8443/v1?token=abc123"
-
-        client.post("/api/auth/logout")
-        theirs = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
-        assert theirs["base_url"] == "https://gateway.example:8443/v1"
-    finally:
-        _logged_in(client).delete(f"/api/providers/{provider_id}")
-
-
 def test_a_visitor_does_not_get_the_ingest_token(client):
+    assert client.get("/api/subscription/claude").status_code == 401
     _logged_in(client)
     mine = client.get("/api/subscription/claude").json()
-    token = mine["ingest_token"]
-    assert token and token in mine["statusline_command"]
-
-    client.post("/api/auth/logout")
-    response = client.get("/api/subscription/claude")
-    assert response.status_code == 200
-    theirs = response.json()
-    assert (theirs["ingest_token"], theirs["statusline_command"]) == ("", "")
-    assert token not in response.text
+    assert mine["ingest_token"] and mine["ingest_token"] in mine["statusline_command"]
 
 
 def test_without_a_password_open_read_changes_nothing(monkeypatch):

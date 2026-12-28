@@ -809,3 +809,27 @@ async def test_the_cost_covers_the_attempts_that_were_run_again_and_the_judge(mo
     # the check before the run and the assessment after it
     assert summary["judge"]["cost"] == pytest.approx(0.5)
     assert summary["judge"]["tokens"] == 30
+
+
+@pytest.mark.asyncio
+async def test_the_judge_is_not_told_a_providers_error_text(monkeypatch):
+    """It can quote the end of a key, and a visitor may read the assessment the judge writes from it."""
+    from vibonomics.evals import judge as judge_module
+
+    monkeypatch.setattr(runner, "RATE_LIMIT_BACKOFF", ())
+    _flaky(monkeypatch, fail_first=99)
+    seen: list[dict] = []
+    real = judge_module.Judge.assess
+
+    async def spy(self, model_name, items):
+        seen.extend(items)
+        return await real(self, model_name, items)
+
+    monkeypatch.setattr(judge_module.Judge, "assess", spy)
+    run_id, _provider_id = _seed(task_ids=("tool-pick", "instr-json"))
+    await runner.execute(run_id)
+
+    with session_scope() as session:
+        errors = [r.error for r in session.query(EvalResult).filter(EvalResult.run_id == run_id) if r.error]
+    failed = next(item for item in seen if item["status"] == "error")
+    assert errors and failed["notes"] is None

@@ -361,7 +361,7 @@
           "presets"
         ],
         "summary": "Preset State",
-        "description": "What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.\n\nA visitor gets no run messages, which can name the template a preset copies and the values of its guardrails.",
+        "description": "What Vibonomics last wrote and when. Reads the local record only; nothing leaves this instance.\n\nA visitor gets what each preset points at, and nothing of its runs: a message can name the template a preset\ncopies and the values of its guardrails.",
         "operationId": "preset_state_api_presets_state_get",
         "responses": {
           "200": {
@@ -733,6 +733,7 @@
           "providers"
         ],
         "summary": "List Providers",
+        "description": "The configured providers, with balances, addresses and error text. Not for visitors (``auth.VISITOR_ROUTES``).",
         "operationId": "list_providers_api_providers_get",
         "responses": {
           "200": {

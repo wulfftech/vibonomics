@@ -29,6 +29,18 @@ export function useLogin() {
   });
 }
 
+/** The queries behind routes that refuse a visitor, on an instance that is open to read too. */
+const OWNER_ONLY = [
+  keys.presetList,
+  keys.presetCatalog,
+  keys.providers,
+  keys.claudeSubscription,
+  keys.usage,
+  keys.judges,
+  keys.refreshRuns,
+  keys.benchmarkRows,
+];
+
 export function useLogout() {
   const client = useQueryClient();
   return useMutation({
@@ -37,12 +49,13 @@ export function useLogout() {
       client.setQueryData(keys.auth, status);
       // What a visitor may read differs (key hints, the ingest token), so nothing fetched as the user may stay. Pages
       // that are still mounted refetch as the visitor. Removing a query that is still observed would leave its page
-      // deaf to the event stream's invalidations, so only the preset list is dropped while mounted: it is a POST a
-      // visitor cannot make, and the panel that asks for it is replaced by the login card on this very render.
+      // deaf to the event stream's invalidations, so while mounted only what a visitor may not ask for is dropped: the
+      // panels that ask for it are gone on this very render.
       const notAuth = (query: Query) => query.queryKey[0] !== 'auth';
       client.removeQueries({
         predicate: (query) =>
-          notAuth(query) && (query.getObserversCount() === 0 || partialMatchKey(query.queryKey, keys.presetList)),
+          notAuth(query) &&
+          (query.getObserversCount() === 0 || OWNER_ONLY.some((key) => partialMatchKey(query.queryKey, key))),
       });
       void client.invalidateQueries({ predicate: notAuth });
     },
