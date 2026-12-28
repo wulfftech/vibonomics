@@ -30,6 +30,7 @@ from ..db import session_scope
 from ..hosts import host_patterns, parse_host
 from ..login_limit import client_keys, limiter
 from ..orm import Setting
+from .capped import capped_route
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +66,10 @@ _VISITOR_PATTERNS = tuple(
     (method, re.compile(re.sub(r"\{\w+\}", "[^/]+", template))) for method, template in sorted(VISITOR_ROUTES)
 )
 
-router = APIRouter(prefix="/api/auth", tags=["auth"])
+# Anyone may post here, so the body is small enough that parsing it costs nothing.
+MAX_LOGIN_BYTES = 4096
+
+router = APIRouter(prefix="/api/auth", tags=["auth"], route_class=capped_route(MAX_LOGIN_BYTES))
 
 
 @lru_cache(maxsize=2)

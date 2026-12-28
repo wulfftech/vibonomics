@@ -223,7 +223,7 @@ def test_with_a_password_the_internet_gets_the_login(start):
 @pytest.mark.parametrize(
     ("settings", "says"),
     [
-        ({}, "Requests from the internet are refused"),
+        ({}, "a proxy or Docker can hide that"),
         ({"ALLOW_NO_PASSWORD": "1"}, "from the internet too"),
         ({"PASSWORD": "short"}, "shorter than 12"),
         ({"PASSWORD": "a-long-password", "ALLOWED_HOSTS": "*"}, "Host check is off"),
@@ -293,86 +293,158 @@ def test_only_the_last_forwarded_entries_are_parsed(start, monkeypatch):
     assert len(calls) <= front_door.MAX_FORWARDED_ENTRIES
 
 
-def test_a_megabyte_of_forwarded_header_does_not_hold_up_another_client(tmp_path):
-    """Over a real server: one event loop serves everyone, so time spent on a header is time nobody else gets."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIBONOMICS_")}
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    env |= {
-        "VIBONOMICS_CONFIG_DIR": str(tmp_path),
-        "VIBONOMICS_HOST": "127.0.0.1",
-        "VIBONOMICS_PORT": str(port),
-        "VIBONOMICS_PASSWORD": "a-long-password",
-        "VIBONOMICS_FORWARDED_ALLOW_IPS": "127.0.0.1",
-    }
-    # No start-up refresh: a test makes no request of its own to the network.
-    code = (
-        "import vibonomics.app as a\n"
-        "async def none(*_a, **_k): pass\n"
-        "a._startup_work = none\n"
-        "from vibonomics.__main__ import main\n"
-        "main()\n"
-    )
+PW = "a-long-password"
 
-    def ping() -> float:
+
+class Server:
+    """The app under uvicorn, started as the container starts it, with one event loop for everyone."""
+
+    def __init__(self, tmp_path, **settings: str) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("VIBONOMICS_")}
+        env |= {
+            "VIBONOMICS_CONFIG_DIR": str(tmp_path),
+            "VIBONOMICS_HOST": "127.0.0.1",
+            "VIBONOMICS_PORT": str(self.port),
+            **{f"VIBONOMICS_{name}": value for name, value in settings.items()},
+        }
+        # No start-up refresh: a test makes no request of its own to the network.
+        code = (
+            "import vibonomics.app as a\n"
+            "async def none(*_a, **_k): pass\n"
+            "a._startup_work = none\n"
+            "from vibonomics.__main__ import main\n"
+            "main()\n"
+        )
+        self._log = (tmp_path / "log").open("wb")
+        self._process = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=self._log, stderr=self._log)
+
+    def __enter__(self) -> Server:
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                self.ping()
+                return self
+            except OSError:
+                if time.monotonic() > deadline or self._process.poll() is not None:
+                    self.__exit__()
+                    raise
+                time.sleep(0.2)
+
+    def __exit__(self, *_exc: object) -> None:
+        self._process.kill()
+        self._process.wait()
+        self._log.close()
+
+    def ping(self) -> float:
+        """How long another client waits."""
         started = time.perf_counter()
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         connection.request("GET", "/ping")
         assert connection.getresponse().read() == b"pong"
         connection.close()
         return time.perf_counter() - started
 
-    head = b"GET /ping HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 8.8.8.8\r\nX-Real-IP: "
+    def slowest_ping_during(self, request: bytes, times: int) -> tuple[float, list[bytes]]:
+        """The longest anyone else waited while ``request`` was sent ``times`` times at once, and its answers."""
+        answers: list[bytes] = []
 
-    def attack(answers: list[bytes]) -> None:
-        with socket.create_connection(("127.0.0.1", port), timeout=30) as conn:
-            try:
-                conn.sendall(head + b"1," * 500_000 + b"\r\nConnection: close\r\n\r\n")
-                answers.append(conn.recv(64))
-            except ConnectionError:
-                answers.append(b"closed")
-
-    with (tmp_path / "log").open("wb") as output:
-        server = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=output, stderr=output)
-        try:
-            deadline = time.monotonic() + 60
-            while True:
+        def send() -> None:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=60) as conn:
                 try:
-                    ping()
-                    break
-                except OSError:
-                    assert time.monotonic() < deadline and server.poll() is None
-                    time.sleep(0.2)
-            answers: list[bytes] = []
-            threads = [threading.Thread(target=attack, args=(answers,)) for _ in range(5)]
-            for thread in threads:
-                thread.start()
-            slowest = 0.0
-            while any(thread.is_alive() for thread in threads):
-                slowest = max(slowest, ping())
-            slowest = max(slowest, ping())
-            for thread in threads:
-                thread.join()
-        finally:
-            server.kill()
-            server.wait()
-    assert len(answers) == 5 and all(a.startswith(b"HTTP/1.1 431") or a in (b"", b"closed") for a in answers), answers
+                    conn.sendall(request)
+                    answers.append(conn.recv(64))
+                except ConnectionError:
+                    answers.append(b"")  # refused and closed while it was still sending
+
+        threads = [threading.Thread(target=send) for _ in range(times)]
+        for thread in threads:
+            thread.start()
+        slowest = 0.0
+        while any(thread.is_alive() for thread in threads):
+            slowest = max(slowest, self.ping())
+        for thread in threads:
+            thread.join()
+        return max(slowest, self.ping()), answers
+
+
+def test_a_megabyte_of_forwarded_header_does_not_hold_up_another_client(tmp_path):
+    head = b"GET /ping HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 8.8.8.8\r\nX-Real-IP: "
+    request = head + b"1," * 500_000 + b"\r\nConnection: close\r\n\r\n"
+    with Server(tmp_path, PASSWORD=PW, FORWARDED_ALLOW_IPS="127.0.0.1") as server:
+        slowest, answers = server.slowest_ping_during(request, 5)
+    assert len(answers) == 5 and all(a.startswith(b"HTTP/1.1 431") or a == b"" for a in answers), answers
     # It was about 3 s for each of the five.
     assert slowest < 1.5
+
+
+def _post(path: str, body: bytes, chunked: bool = False) -> bytes:
+    length = b"Transfer-Encoding: chunked" if chunked else b"Content-Length: %d" % len(body)
+    head = b"POST %s HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n%s\r\n" % (path.encode(), length)
+    if chunked:
+        body = b"%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
+    return head + b"Connection: close\r\n\r\n" + body
+
+
+JSON_LIST = b"[" + b"1," * 499_999 + b"1]"
+
+
+@pytest.mark.parametrize("chunked", [False, True], ids=["length", "chunked"])
+@pytest.mark.parametrize(
+    ("path", "settings"),
+    [
+        ("/api/auth/login", {"PASSWORD": PW}),
+        ("/api/models/value", {"PASSWORD": PW, "OPEN_READ": "1"}),
+        ("/api/settings", {"PASSWORD": PW}),  # refused for want of a session
+        ("/api/subscription/ingest/claude", {"PASSWORD": PW}),
+        # Nobody has to log in here, so no cap is small, and only the size of the answer is left to limit.
+        ("/api/refresh", {"ALLOW_NO_PASSWORD": "1"}),
+        ("/api/auth/login", {}),
+    ],
+    ids=["login", "value", "no-session", "ingest", "no-password", "no-password-login"],
+)
+def test_a_large_json_list_does_not_hold_up_another_client(tmp_path, path, settings, chunked):
+    with Server(tmp_path, **settings) as server:
+        slowest, answers = server.slowest_ping_during(_post(path, JSON_LIST, chunked), 20)
+    assert len(answers) == 20
+    assert not any(a.startswith((b"HTTP/1.1 2", b"HTTP/1.1 5")) for a in answers), answers
+    # Twenty of these held the login for 6.6 s.
+    assert slowest < 2
 
 
 # -- body cap ---------------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("chunked", [False, True])
-def test_a_huge_login_body_is_refused(start, chunked):
-    client = start(PASSWORD="a-long-password")
-    body = b'{"password": "' + b"x" * MAX_BODY_BYTES + b'"}'
-    content = iter([body[i : i + 65536] for i in range(0, len(body), 65536)]) if chunked else body
+def test_a_login_body_over_4_kb_is_refused_before_it_is_parsed(start, monkeypatch, chunked):
+    client = start(PASSWORD=PW)
+    monkeypatch.setattr("vibonomics.api.auth.limiter", None)  # never reached
+    body = b'{"password": "' + b"x" * 4096 + b'"}'
+    content = iter([body[:2000], body[2000:]]) if chunked else body
     response = client.post("/api/auth/login", content=content, headers={"Content-Type": "application/json"})
-    # FastAPI words a body it could not finish reading as a 400.
-    assert response.status_code == (400 if chunked else 413)
+    assert (response.status_code, response.json()) == (413, {"detail": "Request too large"})
+
+
+def test_any_body_over_the_general_cap_is_refused(start):
+    body = b'{"kinds": "' + b"x" * MAX_BODY_BYTES + b'"}'
+    client = start(ALLOW_NO_PASSWORD="1")
+    assert client.post("/api/refresh", content=body).status_code == 413
+    # With no declared length FastAPI words a body it could not finish reading as a 400.
+    chunks = iter([body[i : i + 65536] for i in range(0, len(body), 65536)])
+    json_type = {"Content-Type": "application/json"}
+    assert client.post("/api/refresh", content=chunks, headers=json_type).status_code in (400, 413)
+
+
+@pytest.mark.parametrize("path", ["/api/auth/login", "/api/refresh", "/api/models/value"])
+def test_a_validation_error_does_not_repeat_what_was_sent(start, path):
+    client = start(PASSWORD=PW)
+    client.post("/api/auth/login", json={"password": PW})
+    response = client.post(path, json=["MARKER"])
+    assert response.status_code == 422
+    assert "MARKER" not in response.text
+    assert [set(e) for e in response.json()["detail"]] == [{"type", "loc", "msg"}]
 
 
 # -- response headers -------------------------------------------------------------------------------------------------

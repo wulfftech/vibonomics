@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp
@@ -32,6 +33,7 @@ from .api import (
     usage,
     value,
 )
+from .api.capped import validation_error
 from .config import get_config
 from .db import init_db, session_scope
 from .evals import runner
@@ -137,6 +139,7 @@ def _api_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.add_middleware(GZipMiddleware, minimum_size=2048)
+    app.add_exception_handler(RequestValidationError, validation_error)
 
     @app.middleware("http")
     async def auth_guard(request: Request, call_next):  # type: ignore[no-untyped-def]

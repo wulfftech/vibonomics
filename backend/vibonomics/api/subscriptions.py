@@ -33,6 +33,7 @@ from ..subscriptions import (
     normalize_statusline,
     store_snapshot,
 )
+from .capped import read_capped
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/subscription", tags=["subscription"])
@@ -119,21 +120,6 @@ def _public_base(request: Request) -> str:
 
 
 MAX_INGEST_BYTES = 512_000
-
-
-async def _read_capped(request: Request, limit: int) -> bytes:
-    """The request body, refused with 413 as soon as it passes ``limit`` instead of after it is all in memory."""
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > limit:
-        raise HTTPException(status_code=413, detail="Snapshot too large")
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise HTTPException(status_code=413, detail="Snapshot too large")
-        chunks.append(chunk)
-    return b"".join(chunks)
 
 
 def _check_token(expected: str | None, provided: str | None) -> None:
@@ -229,7 +215,7 @@ async def ingest_claude(
     with session_scope() as session:
         expected = crypto.decrypt(load_settings(session).subscriptions.claude_ingest_token_enc)
     _check_token(expected, token or x_vibonomics_token)
-    raw = await _read_capped(request, MAX_INGEST_BYTES)
+    raw = await read_capped(request, MAX_INGEST_BYTES)
     try:
         # ValueError covers bad UTF-8, bad JSON and an integer over Python's digit limit; RecursionError, deep nesting.
         payload = json.loads(raw.decode("utf-8"))

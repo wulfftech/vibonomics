@@ -57,7 +57,7 @@ What protects it:
   `VIBONOMICS_ALLOW_NO_PASSWORD` is on. This is a guess with gaps, listed below.
 - **Response headers.** A content policy that runs only the app's own scripts, no framing by other sites, and no
   content sniffing. API answers are not cached.
-- **Size limits.** Bodies over 2 MB, headers over 32 KB and forwarded headers over 2 KB are refused, the headers
+- **Size limits.** Login bodies over 4 KB, other bodies over 2 MB, headers over 32 KB and forwarded headers over 2 KB are refused, the headers
   before anything parses them.
 
 Without a session, `/ping`, the login routes, the page's static files and the subscription ingest route (its own
