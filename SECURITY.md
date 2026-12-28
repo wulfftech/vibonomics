@@ -44,33 +44,44 @@ shared password and no user accounts.
 What protects it:
 
 - **Login limit.** 5 wrong passwords from one address (one /64 for IPv6), then a wait of 30 seconds that doubles
-  to 15 minutes. All addresses together get 100 wrong passwords per 15 minutes. A refused attempt does not check
-  the password, so it says nothing about it. A browser that has logged in before carries a signed cookie that
-  gives it its own count, so guesses from elsewhere cannot keep it out. The cookie does not log anyone in, and
-  a password change voids it. The counts are in memory and a restart clears them.
+  to 15 minutes. An IPv6 /48 waits in the same way after 20. All addresses together get 100 wrong passwords per 15
+  minutes. A refused attempt does not check the password, so it says nothing about it. A browser that has logged in
+  before carries a signed cookie that gives it its own count, so guesses from elsewhere cannot keep it out. The cookie
+  does not log anyone in, and a password change voids it. The counts are in memory and a restart clears them.
 - **Sessions.** A signed cookie, `HttpOnly` and `SameSite=Lax`, and `Secure` over HTTPS. It lasts 30 days. Logging
   out ends that session on the server, so a copied cookie stops working. Changing the password ends all of them.
-- **Requests from other sites.** A change is refused when `Sec-Fetch-Site` or `Origin` says another site sent it.
+- **Requests from other pages.** A change is refused when `Sec-Fetch-Site` or `Origin` says another page sent it,
+  another port or a sibling name included.
 - **Host check.** Every route answers only to the allowed host names, against DNS rebinding.
-- **No password.** The app then serves private networks only, unless `VIBONOMICS_ALLOW_NO_PASSWORD` is on.
+- **No password.** The app refuses requests that visibly come from the internet, unless
+  `VIBONOMICS_ALLOW_NO_PASSWORD` is on. This is a guess with gaps, listed below.
 - **Response headers.** A content policy that runs only the app's own scripts, no framing by other sites, and no
-  content sniffing. API answers are not cached. Request bodies over 2 MB are refused.
+  content sniffing. API answers are not cached.
+- **Size limits.** Bodies over 2 MB, headers over 32 KB and forwarded headers over 2 KB are refused, the headers
+  before anything parses them.
 
 Without a session, `/ping`, the login routes, the page's static files and the subscription ingest route (its own
 token) answer. The login status says whether a password is set and whether reading is open. With
-`VIBONOMICS_OPEN_READ`, visitors also read models, prices, scores and test results.
+`VIBONOMICS_OPEN_READ`, visitors also read models, prices, scores and test results, the names of providers and
+presets, the model each preset points at, and the instance's name and version. They get no balance, spend, provider
+address or provider error text.
 
 What does not:
 
 - The password is kept as plain text in the environment or `.env`, like the provider keys there. Limit who can read
   that file, and who can use Docker on the host.
 - The app speaks plain HTTP. Without HTTPS in front, the password and the session cookie cross the network in the clear.
-- The no-password rule goes by the visitor's address and the host name. A port forward or tunnel that hides
-  both looks like the private network. Set a password before you forward a port.
+- The no-password rule goes by the visitor's address and by what a proxy says of it. When the address is hidden, the
+  internet looks like the private network and gets full control. An nginx `proxy_pass` without `proxy_set_header`
+  hides it, and so can Docker Desktop, rootless Docker and Docker's userland proxy. The host name is no help: the
+  visitor writes it. Set a password before you forward a port.
+- An address in `VIBONOMICS_FORWARDED_ALLOW_IPS` that direct clients also arrive from, such as the Docker gateway with
+  port 2289 published, lets them write the address they are counted under. Set `VIBONOMICS_BIND`.
 - With `VIBONOMICS_FORWARDED_ALLOW_IPS=*` a client chooses the address it is counted under. Only the limit over all
   addresses then holds.
-- During a guessing flood a browser that has never logged in may have to wait until the flood stops. Block the
-  source at the proxy.
+- About 7 wrong guesses a minute, spread over 20 IPv4 addresses or 5 IPv6 /48 networks, make a browser that has not
+  logged in since the last password change wait for as long as they go on. A higher limit would let that many more
+  guesses through. Log in from a second browser in advance, and block the source at the proxy.
 - There is no second factor, no separate accounts and no defence against floods of traffic. Use the proxy for those.
 
 ## Threat model for the sandbox
@@ -122,12 +133,12 @@ empty by default).
 
 - Set a long random `VIBONOMICS_PASSWORD`. Use `VIBONOMICS_ALLOW_NO_PASSWORD` only behind a reverse proxy that
   authenticates every path.
-- Put HTTPS in front, and publish only the proxy. Have it send `Strict-Transport-Security`.
+- Put HTTPS in front, and publish only the proxy: `VIBONOMICS_BIND=127.0.0.1` when it runs on the same host. Have it send `Strict-Transport-Security`.
 - Set `VIBONOMICS_ALLOWED_HOSTS` to the public name and `VIBONOMICS_FORWARDED_ALLOW_IPS` to the proxy's address.
 - Read the log after a change: it warns about each setting that leaves the instance open. Failed logins are logged
   with their address.
 - Set `VIBONOMICS_OPEN_READ` only if the model list, prices, scores and test results can be seen by anyone
-  who reaches the instance. It lets visitors read; changing anything still needs the password.
+  who reaches the instance. Everything else still needs the password.
 - Set `VIBONOMICS_SECRET_KEY` from a secret store rather than relying on the generated file.
 - Keep the compose default for the sandbox (no network, reached through its socket). With the TCP
   layout, keep `VIBONOMICS_SANDBOX_GUARD` on and set `VIBONOMICS_SANDBOX_TOKEN`.

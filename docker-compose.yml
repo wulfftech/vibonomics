@@ -8,7 +8,9 @@ services:
     image: vibonomics:local
     container_name: vibonomics
     ports:
-      - "${VIBONOMICS_PORT:-2289}:2289"
+      # VIBONOMICS_BIND is the host address to publish on; empty means all of them. Behind a proxy on this host use
+      # 127.0.0.1: Docker's own firewall rules usually let a published port past the host's firewall.
+      - "${VIBONOMICS_BIND:+${VIBONOMICS_BIND}:}${VIBONOMICS_PORT:-2289}:2289"
     volumes:
       - "${VIBONOMICS_CONFIG:-./config}:/config"
       # The sandbox's socket: with no network, this is the only way in or out of the sandbox.

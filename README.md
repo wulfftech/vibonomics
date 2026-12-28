@@ -93,8 +93,9 @@ cp .env.example .env     # optional; the defaults work as they are
 docker compose up -d --build
 ```
 
-Open `http://localhost:2289`. No account, no sign-up, no telemetry. With no password set, only this machine
-and its private network are served; [On the internet](#on-the-internet) lists what a public instance needs. Tagged images are published to
+Open `http://localhost:2289`. No account, no sign-up, no telemetry. With no password set, anyone who
+can reach it has full control, so set `VIBONOMICS_PASSWORD` before you forward a port;
+[On the internet](#on-the-internet) lists what a public instance needs. Tagged images are published to
 `ghcr.io/wulfftech/vibonomics`, but compose from a checkout is the supported way to run it, because the
 sandbox sidecar is part of the stack.
 
@@ -223,10 +224,11 @@ switches between Auto (the sidecar when configured), Local (development only) an
 |---|---|---|
 | `VIBONOMICS_CONFIG_DIR` | `./config` | database, key file, cache |
 | `VIBONOMICS_PORT`, `VIBONOMICS_HOST` | `2289`, `0.0.0.0` | listen address; in compose, `VIBONOMICS_PORT` picks the host port |
+| `VIBONOMICS_BIND` | empty (all) | compose only: the host address the port is published on; `127.0.0.1` behind a proxy on the same host |
 | `VIBONOMICS_URL_BASE` | empty | serve under a sub-path such as `/vibonomics` |
-| `VIBONOMICS_PASSWORD` | empty | password gate on the UI; changing it ends every session. Empty serves private networks only |
+| `VIBONOMICS_PASSWORD` | empty | password gate on the UI; changing it ends every session. Empty refuses requests that visibly come from the internet, and trusts the rest |
 | `VIBONOMICS_ALLOW_NO_PASSWORD` | off | serve the internet with no password; only for a proxy that asks for a login itself |
-| `VIBONOMICS_OPEN_READ` | off | with a password, visitors can read without logging in; every change still needs the password |
+| `VIBONOMICS_OPEN_READ` | off | with a password, visitors can read models, prices, scores and test results without logging in |
 | `VIBONOMICS_ALLOWED_HOSTS` | empty | host names the app answers to, comma separated; `*.example.com` and addresses work, `*` turns the check off. Empty means any IP address and private names (`nas`, `nas.local`, `nas.lan`), and no public name |
 | `VIBONOMICS_FORWARDED_ALLOW_IPS` | empty (none) | proxies whose `X-Forwarded-*` headers are believed: addresses or networks, comma separated |
 | `VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL` | empty | the one address `VIBONOMICS_CUSTOM_OPENAI_API_KEY` is sent to, such as `https://llm.example.com/v1`; scheme, host and port must match |
@@ -248,8 +250,8 @@ Refresh intervals, scoring weights, usage profiles and benchmark sources live in
 
 Behind a reverse proxy, set `VIBONOMICS_ALLOWED_HOSTS` to the public name and `VIBONOMICS_FORWARDED_ALLOW_IPS`
 to the proxy's address, and have the proxy send `X-Forwarded-Proto` and `X-Forwarded-For`. Set
-`VIBONOMICS_URL_BASE` for a sub-path. Changes sent by a page on another site are refused (`Sec-Fetch-Site: cross-site`, or an `Origin`
-that isn't the `Host`); `curl` is unaffected. Point the Claude status line at an address that skips the
+`VIBONOMICS_URL_BASE` for a sub-path. Changes sent by any other page are refused (a `Sec-Fetch-Site` other than `same-origin`, or an `Origin`
+that isn't the `Host`, port included); `curl` is unaffected. Point the Claude status line at an address that skips the
 proxy's authentication, or its snapshots get a login redirect.
 
 ### On the internet
@@ -258,47 +260,63 @@ Vibonomics has one password and no user accounts. A public instance needs all of
 
 | Need | Setting |
 |---|---|
-| HTTPS | a reverse proxy with a certificate; the app speaks plain HTTP. Publish only the proxy, not port 2289 |
+| HTTPS | a reverse proxy with a certificate; the app speaks plain HTTP |
+| Only the proxy can reach the app | `VIBONOMICS_BIND=127.0.0.1` with the proxy on the same host. With the proxy on another machine, bind a private address and let only the proxy through to port 2289 |
 | A password | `VIBONOMICS_PASSWORD`, long and random |
 | The public name | `VIBONOMICS_ALLOWED_HOSTS=vibonomics.example.com` |
-| The proxy's address | `VIBONOMICS_FORWARDED_ALLOW_IPS=192.0.2.2`, the address the app sees the proxy at. The proxy must append the visitor's address to `X-Forwarded-For`, or replace the header |
+| The proxy's address | `VIBONOMICS_FORWARDED_ALLOW_IPS=172.18.0.1`, the address the app sees the proxy at. The proxy must append the visitor's address to `X-Forwarded-For`, or replace the header |
 
 ```sh
 # .env, then: docker compose up -d
+VIBONOMICS_BIND=127.0.0.1
 VIBONOMICS_PASSWORD=<a long random password>
 VIBONOMICS_ALLOWED_HOSTS=vibonomics.example.com
-VIBONOMICS_FORWARDED_ALLOW_IPS=192.0.2.2
+VIBONOMICS_FORWARDED_ALLOW_IPS=172.18.0.1
 ```
 
-If the proxy's address is wrong or missing, the log names the address to add. Until then all visitors share one
-login limit. The log also warns about each setting that leaves the instance open.
+The address is your own: open the app through the proxy once, and the log names the address to add. Until it is
+listed all visitors share one login limit. A proxy on the Docker host shows up as the Docker network's gateway, as
+in the example. **List an address only if nothing but the proxy can connect from it.** Direct clients can arrive
+from the gateway too, and a client at a listed address can write any address it likes and avoid the limit.
+
+Check it from another machine: `curl http://<server>:2289/ping` must not answer. Docker's own rules usually let a
+published port past the host's firewall, so test rather than trust the firewall. If it must answer there, look at
+the address the log shows for that request (`docker compose logs vibonomics`), and never list that address.
+
+The log also warns about each setting that leaves the instance open.
 
 After 5 wrong passwords an address waits 30 seconds, doubling up to 15 minutes. 100 wrong passwords from all
-addresses within 15 minutes make every browser wait, except one that has logged in before. The counts are in
-memory, so `docker compose restart vibonomics` clears them. What this does and does not protect is in
-[SECURITY.md](SECURITY.md).
+addresses within 15 minutes make every browser wait, except one that has logged in since the password was last
+changed. That takes only about 7 guesses a minute, from 20 IPv4 addresses or 5 IPv6 networks, so log in from a
+second browser in advance. The counts are in memory, and `docker compose restart vibonomics` clears them.
+What this does and does not protect is in [SECURITY.md](SECURITY.md).
 
 ### Upgrading from 1.x
 
-2.0 changes four defaults and logs a warning for most of them. Everyone has to log in once more.
+2.0 changes the defaults below and logs a warning for most of them. Everyone has to log in once more.
 
 - **A public host name must be listed.** If you open the app by a name such as `vibonomics.example.com`, set
   `VIBONOMICS_ALLOWED_HOSTS` to it. Otherwise the app answers 400 and names the setting. IP addresses and private
   names work without it. A list you already have also accepts ports and IPv6 addresses now.
 - **Forwarded headers are ignored until you name the proxy.** Set `VIBONOMICS_FORWARDED_ALLOW_IPS` to its address.
-- **No password means private networks only.** Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` if
-  the proxy in front asks for a login.
+- **No password means no requests from the internet.** Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` if
+  the proxy in front asks for a login. Devices on your own network that use a public IPv6 address count as the
+  internet here: open the app by its IPv4 address, or set one of the two.
 - **An environment key goes only to its own address.** With `VIBONOMICS_CUSTOM_OPENAI_API_KEY`, add
   `VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL=<the endpoint's Base URL>`. Until then the key is sent nowhere, and the log,
   the provider's status and its **Test** say what to set. For a second custom endpoint, or a built-in provider
   with another host in Base URL, save a key in **Settings → Providers**. Keys saved there are unchanged.
+- **Open to read shows less.** Visitors no longer get balances, spend history, Claude usage or the provider list.
+- **The page at `/api/docs` is gone**, because it ran a script from a third party. The schema is at
+  `/api/openapi.json`, with the password.
 
 ### Open to read
 
 With `VIBONOMICS_PASSWORD` and `VIBONOMICS_OPEN_READ=1`, anyone who can reach the instance sees models,
-prices, scores and test results. Settings, refreshes, tests, preset preview and apply, and the Claude token
-need the password; visitors see those controls disabled. They see which presets exist,
-and never a key, a system prompt, a blocklist or the preset catalogue. The API enforces it: any route that isn't a read is refused to visitors unless `api/auth.py` lists it as open.
+prices, scores and test results, with the names of your providers and presets, the model each preset points at,
+and the instance's name and version. Balances, spend, Claude usage, provider addresses, Settings, refreshes, tests
+and every other preset detail need the password. The API enforces it: a route is refused to visitors unless
+`api/auth.py` lists it as open, and `tests/test_visitor_view.py` pins every field they get.
 If the data itself must stay private, leave open-read off.
 
 ## Development
