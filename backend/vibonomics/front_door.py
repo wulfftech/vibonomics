@@ -30,7 +30,7 @@ _PROXY_HEADERS = frozenset(
 
 BAD_HOST = "This address is not allowed. Add its host name to VIBONOMICS_ALLOWED_HOSTS and restart."
 NO_PASSWORD = (
-    "No password is set, so only this machine and its private network are served. Set VIBONOMICS_PASSWORD, or "
+    "No password is set, and this request came from the internet. Set VIBONOMICS_PASSWORD, or "
     "VIBONOMICS_ALLOW_NO_PASSWORD=1 if a proxy in front asks for a login."
 )
 

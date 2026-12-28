@@ -299,7 +299,8 @@ What this does and does not protect is in [SECURITY.md](SECURITY.md).
   `VIBONOMICS_ALLOWED_HOSTS` to it. Otherwise the app answers 400 and names the setting. IP addresses and private
   names work without it. A list you already have also accepts ports and IPv6 addresses now.
 - **Forwarded headers are ignored until you name the proxy.** Set `VIBONOMICS_FORWARDED_ALLOW_IPS` to its address.
-- **No password means no requests from the internet.** Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` if
+- **Without a password, requests that visibly come from the internet are refused.** A proxy or Docker can hide where
+  one comes from, so this is no protection for a public instance. Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` if
   the proxy in front asks for a login. Devices on your own network that use a public IPv6 address count as the
   internet here: open the app by its IPv4 address, or set one of the two.
 - **An environment key goes only to its own address.** With `VIBONOMICS_CUSTOM_OPENAI_API_KEY`, add

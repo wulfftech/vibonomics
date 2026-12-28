@@ -99,8 +99,9 @@ def _warn_about_exposure() -> None:
             )
         else:
             log.warning(
-                "No VIBONOMICS_PASSWORD: anyone on this network can change settings and spend through the stored keys. "
-                "Requests from the internet are refused."
+                "No VIBONOMICS_PASSWORD: anyone who can reach this port can change settings and spend through the "
+                "stored keys. Only requests that visibly come from the internet are refused, and a proxy or Docker "
+                "can hide that."
             )
         if cfg.open_read:
             log.warning("VIBONOMICS_OPEN_READ does nothing without VIBONOMICS_PASSWORD.")
