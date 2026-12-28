@@ -25,6 +25,7 @@ from .. import events
 from ..db import get_session
 from ..evals import runner
 from ..evals.suites import SUITES
+from ..evals.visitor import clean_notes, clean_transcript, may_read_assessment
 from ..orm import EvalResult, EvalRun, Model, ProviderConfig
 from ..provider_service import resolve
 from ..providers.registry import get_adapter_class
@@ -151,6 +152,9 @@ def _for_visitor(run: EvalRunOut) -> EvalRunOut:
             if isinstance(target, dict)
         }
     }
+    for key, target in summary["targets"].items():
+        if "assessment" in target and not may_read_assessment(run.summary, run.summary["targets"][key]):
+            target["assessment"] = None
     # With a judge error the note repeats it.
     if run.summary.get("note") and not run.summary.get("judge_error"):
         summary["note"] = run.summary["note"]
@@ -313,8 +317,10 @@ def run_detail(run_id: int, request: Request, session: Session = Depends(get_ses
     out = EvalRunDetail(run=_run_out(run), results=[_result_out(r, True) for r in results])
     if not is_authenticated(request):
         out.run = _for_visitor(out.run)
-        for result in out.results:
+        for result, stored in zip(out.results, results, strict=True):
             result.error = None
+            result.judge_notes = clean_notes(stored)
+            result.transcript = clean_transcript(stored)
     return out
 
 

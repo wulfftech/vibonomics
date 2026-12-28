@@ -284,6 +284,31 @@ def _elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
+def _hide_paths(text: str, scratch: Path) -> str:
+    """``text`` with this host's paths shortened: the workspace to nothing and Python's own directory to ``python``.
+
+    The output goes into transcripts that visitors may read, and **Local** mode runs in the operator's own temporary
+    and Python directories, which can name the account.
+    """
+    home = Path(sys.executable).parent
+    for path, short in (
+        (scratch / "workspace", ""),
+        (scratch, ""),
+        (home, "python"),
+        (Path(sys.prefix), "python"),
+        (Path(sys.base_prefix), "python"),
+    ):
+        plain = str(path)
+        if len(plain) < 5:  # "/" or "/usr", which would change words and not hide anything
+            continue
+        # An error message quotes a Windows path with its backslashes doubled.
+        for shown in dict.fromkeys((plain.replace("\\", "\\\\"), plain)):
+            if not short:
+                text = text.replace(shown + ("\\\\" if "\\\\" in shown else os.sep), "")
+            text = text.replace(shown, short or ".")
+    return text
+
+
 def run(files: dict[str, str], command: list[str], timeout: float = 30.0, *, cwd: str | None = None) -> ExecResult:
     """Run ``command`` in a fresh workspace holding ``files``.
 
@@ -306,7 +331,8 @@ def _run(
     try:
         scratch = Path(tempfile.mkdtemp(prefix="vibonomics-run-"))
     except OSError as exc:
-        return ExecResult(None, "", f"{type(exc).__name__}: {exc}", False, _elapsed_ms(started))
+        log.warning("No scratch directory for a run: %s", exc)
+        return ExecResult(None, "", f"{type(exc).__name__}: no scratch directory", False, _elapsed_ms(started))
     try:
         # The workspace holds only the model's files; the output files sit beside it.
         root = scratch / "workspace"
@@ -319,7 +345,12 @@ def _run(
             if not blames_workspace(exc):
                 raise
             return ExecResult(
-                None, "", f"{type(exc).__name__}: {exc}", False, _elapsed_ms(started), error_kind=WORKSPACE_ERROR
+                None,
+                "",
+                _hide_paths(f"{type(exc).__name__}: {exc}", scratch),
+                False,
+                _elapsed_ms(started),
+                error_kind=WORKSPACE_ERROR,
             )
         if uid is not None:
             # The run reaches its workspace through scratch (execute, not list); nothing else of the run's
@@ -374,14 +405,15 @@ def _run(
             duration_ms = _elapsed_ms(started)
             return ExecResult(
                 exit_code=None if timed_out else process.returncode,
-                stdout=_read_output(stdout),
-                stderr=_read_output(stderr),
+                stdout=_hide_paths(_read_output(stdout), scratch),
+                stderr=_hide_paths(_read_output(stderr), scratch),
                 timed_out=timed_out,
                 duration_ms=duration_ms,
             )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         # An unsafe or oversized file, a file where a directory is needed, a NUL in a path, a missing command.
-        return ExecResult(None, "", f"{type(exc).__name__}: {exc}", False, _elapsed_ms(started))
+        text = _hide_paths(f"{type(exc).__name__}: {exc}", scratch)
+        return ExecResult(None, "", text, False, _elapsed_ms(started))
     finally:
         if uid is not None:
             _as_run_uid(uid, "clean", root)  # the workspace is the uid's, so only the uid can empty it

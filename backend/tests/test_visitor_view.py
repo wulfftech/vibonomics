@@ -23,6 +23,7 @@ from vibonomics.app import _api_app, create_app
 from vibonomics.catalog.modelsdev import ModelsDevCatalog
 from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
+from vibonomics.evals.visitor import ERRORS_KEPT_FROM_JUDGE
 from vibonomics.orm import (
     Balance,
     BenchmarkScore,
@@ -498,3 +499,85 @@ def test_provider_error_text_from_a_real_refresh_does_not_reach_a_visitor(client
         with session_scope() as s:
             for provider_id in ids:
                 s.delete(s.get(ProviderConfig, provider_id))
+
+
+# What 1.x stored: the judge was told a provider's error, and the sandbox's failure was kept word for word.
+TAIL = "Failed with HTTP 401 invalid key sk-...TAIL."
+SIDECAR = "Sandbox unavailable: HTTPStatusError: Server error for url 'http://sandbox-internal.lan:2290/run'"
+SCRATCH = "/home/someone/tmp/vibonomics-run-ab12_x"
+
+
+@pytest.fixture
+def old_run():
+    def target(**over) -> dict:
+        return {"score": 90.0, "tasks": 2, "passed": 1, "errors": 0, "ungraded": 0, "assessment": TAIL, **over}
+
+    targets = {"errored": target(errors=1), "ungraded": target(ungraded=1), "clean": target(assessment="Good.")}
+    result = {"provider_config_id": 1, "model_id": "old/one", "category": "agentic", "status": "passed", "score": 90}
+    init_db()
+    with session_scope() as s:
+        provider = ProviderConfig(type="openrouter", name="Old", enabled=True, options={})
+        s.add(provider)
+        s.flush()
+        result["provider_config_id"] = provider.id
+        model = Model(
+            provider_config_id=provider.id,
+            model_id="old/one",
+            name="Old",
+            input_modalities=["text"],
+            output_modalities=["text"],
+        )
+        old = EvalRun(suite="quick", status="done", summary={"targets": targets})
+        tool = [{"role": "tool", "name": "run_tests", "content": f"exit None\n{SIDECAR}"}]
+        trace = [{"role": "tool", "content": f'File "{SCRATCH}/workspace/calc.py", line 3'}]
+        old.results += [
+            EvalResult(task_id="noted", judge_notes=f"Tests were not executed ({SIDECAR}).", transcript=[], **result),
+            EvalResult(task_id="judged", judge_score=8, judge_notes=f"It says {SIDECAR}", transcript=tool, **result),
+            EvalResult(task_id="traced", judge_notes="All 3 tests passed.", transcript=trace, **result),
+        ]
+        marked = EvalRun(
+            suite="quick",
+            status="done",
+            summary={ERRORS_KEPT_FROM_JUDGE: True, "targets": {"errored": target(errors=1, assessment="Fair.")}},
+        )
+        s.add_all([model, old, marked])
+        s.flush()
+        ids = {"old": old.id, "marked": marked.id, "model": model.id, "provider": provider.id}
+    yield ids
+    with session_scope() as s:
+        for table, key in ((EvalRun, "old"), (EvalRun, "marked"), (ProviderConfig, "provider")):
+            s.delete(s.get(table, ids[key]))
+
+
+def test_a_visitor_does_not_get_what_an_earlier_version_stored(client, old_run):
+    detail = client.get(f"/api/evals/runs/{old_run['old']}")
+    listed = client.get("/api/evals/runs")
+    model = client.get(f"/api/models/{old_run['model']}")
+    for response in (detail, listed, model):
+        assert response.status_code == 200
+        for leak in ("TAIL", "sandbox-internal", "someone", "vibonomics-run-"):
+            assert leak not in response.text, leak
+    targets = detail.json()["run"]["summary"]["targets"]
+    assert {key: t["assessment"] for key, t in targets.items()} == {
+        "errored": None,
+        "ungraded": None,
+        "clean": "Good.",
+    }
+    results = {r["task_id"]: r for r in detail.json()["results"]}
+    assert results["noted"]["judge_notes"] == "Tests were not executed (Sandbox unavailable"
+    assert results["judged"]["judge_notes"] is None
+    assert results["judged"]["transcript"][0]["content"] == "exit None\nSandbox unavailable"
+    assert results["traced"]["transcript"][0]["content"] == 'File "calc.py", line 3'
+    assert len(model.json()["tests"]) == 3
+
+
+def test_a_run_whose_judge_saw_no_error_text_shows_its_assessment(client, old_run):
+    summary = client.get(f"/api/evals/runs/{old_run['marked']}").json()["run"]["summary"]
+    assert summary == {"targets": {"errored": {**summary["targets"]["errored"], "assessment": "Fair."}}}
+
+
+def test_the_owner_still_gets_an_old_run_as_it_was_stored(client, old_run):
+    client.post("/api/auth/login", json={"password": PASSWORD})
+    text = client.get(f"/api/evals/runs/{old_run['old']}").text
+    assert text.count("TAIL") == 2 and text.count("sandbox-internal") == 3 and SCRATCH in text
+    assert "sandbox-internal" in client.get(f"/api/models/{old_run['model']}").text

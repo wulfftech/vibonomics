@@ -64,7 +64,8 @@ Without a session, `/ping`, the login routes, the page's static files and the su
 token) answer. The login status says whether a password is set and whether reading is open. With
 `VIBONOMICS_OPEN_READ`, visitors also read models, prices, scores and test results, the names of providers and
 presets, the model each preset points at, and the instance's name and version. They get no balance, spend, provider
-address or provider error text.
+address or provider error text. A test run stored by 1.x may have such text in the judge's assessment, so a visitor
+gets no assessment from one where a task failed or went ungraded.
 
 What does not:
 

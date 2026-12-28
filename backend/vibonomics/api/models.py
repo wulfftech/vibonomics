@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..catalog.modelsdev import ModelsDevCatalog, load_catalog
 from ..db import get_session, session_scope
+from ..evals.visitor import clean_notes
 from ..http import FetchError, public_url
 from ..orm import EvalResult, Model, PriceHistory, ProviderConfig
 from ..provider_service import resolve
@@ -435,7 +436,7 @@ def _model_detail(model_pk: int, catalog: ModelsDevCatalog | None, visitor: bool
                     category=t.category,
                     status=t.status,
                     score=t.score,
-                    judge_notes=t.judge_notes,
+                    judge_notes=clean_notes(t) if visitor else t.judge_notes,
                     created_at=t.created_at,
                 )
                 for t in tests

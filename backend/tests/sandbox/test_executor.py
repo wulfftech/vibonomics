@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import signal
 import sys
+import tempfile
 import time
 from contextlib import suppress
 
@@ -196,3 +197,19 @@ def test_stdin_is_empty():
     result = executor.run({"read.py": "import sys\nprint(repr(sys.stdin.read()))\n"}, ["python", "read.py"])
     assert result.timed_out is False
     assert result.stdout.strip() == "''"
+
+
+def test_a_run_does_not_show_where_on_this_host_it_ran(tmp_path):
+    code = "import os, sys, unittest\nprint(os.getcwd(), sys.executable, unittest.__file__)\nraise ValueError(__file__)"
+    result = executor.run({"main.py": code}, ["python", "main.py"], 30)
+    text = result.stdout + result.stderr
+    assert "ValueError" in text and "main.py" in text
+    blamed = executor.run({"a": "x", "a/b": "y"}, ["python", "-c", ""], 30)
+    assert blamed.error_kind == executor.WORKSPACE_ERROR
+    missing = executor.run({}, ["no-such-program"], 30)
+    assert missing.exit_code is None
+    for shown in (text, blamed.stderr, missing.stderr):
+        assert "vibonomics-run-" not in shown
+        for path in (tempfile.gettempdir(), sys.prefix, sys.base_prefix):
+            if len(path) > 4:
+                assert path not in shown and path.replace("\\", "\\\\") not in shown

@@ -28,6 +28,7 @@ from .judge import Judge
 from .llm import ChatError, ChatReply, LLMClient, ToolCall, assistant_message, conversation_id, tool_call_payload
 from .suites import SUITES, TaskDef
 from .unittest_harness import MARKER as HARNESS_MARKER
+from .visitor import ERRORS_KEPT_FROM_JUDGE
 
 log = logging.getLogger(__name__)
 
@@ -303,6 +304,8 @@ async def _run(run_id: int) -> None:
             "targets": {},
             "judge": {"provider_id": judge_provider_id, "model_id": judge_model},
             "sandbox": sandbox,
+            # No provider error text reached the judge, so a visitor may read its assessments (``visitor.py``).
+            ERRORS_KEPT_FROM_JUDGE: True,
         }
         notes = [EXEC_DISABLED_NOTE] if sandbox == "disabled" else []
         errors = len(target_errors) * len(tasks)
@@ -729,7 +732,9 @@ async def _agentic_tool(
     except UnsafePath as exc:
         return f"error: {exc}", False
     except Exception as exc:
-        return f"error: {type(exc).__name__}: {exc}", False
+        # Not the text of it: the transcript is open to visitors, and it can name a path or address of this host.
+        log.warning("Eval tool %s failed: %s: %s", name, type(exc).__name__, exc)
+        return f"error: {name} failed ({type(exc).__name__})", False
 
 
 async def _grade_agentic(task: TaskDef, workspace: dict[str, str], settings: AppSettings) -> tuple[str, float | None]:

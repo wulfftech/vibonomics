@@ -16,7 +16,7 @@ from vibonomics.evals.suites import SUITES
 from vibonomics.evals.tasks_coding import MEAN_REFERENCE
 from vibonomics.orm import EvalResult, EvalRun, Model, ProviderConfig
 from vibonomics.scoring import own_test_scores
-from vibonomics.settings_store import load_settings, save_settings
+from vibonomics.settings_store import AppSettings, load_settings, save_settings
 
 MODEL_ID = "fake/agentic-model"
 QUICK_TASKS = ("instr-json", "tool-pick", "agentic-fix-mean")
@@ -348,13 +348,13 @@ async def test_an_unavailable_sandbox_is_not_a_pass(monkeypatch):
     from vibonomics.sandbox.executor import ExecResult
 
     async def unavailable(*args, **kwargs):
-        return ExecResult(None, "", "Sandbox unavailable: ConnectError: connection refused", False, 0)
+        return ExecResult(None, "", "Sandbox unavailable", False, 0)
 
     monkeypatch.setattr(sandbox_client, "run_code", unavailable)
     task = _agentic_task("agentic-fix-mean")
     note, score = await runner._grade_agentic(task, dict(task.workspace), _local_sandbox())
     assert score is None
-    assert note == "Tests were not executed (Sandbox unavailable: ConnectError: connection refused)."
+    assert note == "Tests were not executed (Sandbox unavailable)."
 
 
 class RateLimitedToolsClient(FakeClient):
@@ -691,7 +691,7 @@ async def test_a_coding_task_whose_tests_did_not_run_is_not_scored_by_the_judge_
     from vibonomics.sandbox.executor import ExecResult
 
     async def unavailable(*args, **kwargs):
-        return ExecResult(None, "", "Sandbox unavailable: ConnectError: connection refused", False, 0)
+        return ExecResult(None, "", "Sandbox unavailable", False, 0)
 
     monkeypatch.setattr(runner, "LLMClient", FakeClient)
     monkeypatch.setattr(sandbox_client, "run_code", unavailable)
@@ -699,7 +699,7 @@ async def test_a_coding_task_whose_tests_did_not_run_is_not_scored_by_the_judge_
     await runner.execute(run_id)
     summary, results = _outcome(run_id)
     assert results["agentic-fix-mean"].status == "ungraded"
-    assert "connection refused" in results["agentic-fix-mean"].error
+    assert "Sandbox unavailable" in results["agentic-fix-mean"].error
     assert summary["targets"][f"{provider_id}|{MODEL_ID}"]["score"] == 100
     assert "marked ungraded" in summary["note"]
 
@@ -833,3 +833,46 @@ async def test_the_judge_is_not_told_a_providers_error_text(monkeypatch):
         errors = [r.error for r in session.query(EvalResult).filter(EvalResult.run_id == run_id) if r.error]
     failed = next(item for item in seen if item["status"] == "error")
     assert errors and failed["notes"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", ["http://sandbox-internal.lan:2290", "http://sandbox-internal.lan:bad"])
+async def test_the_sandboxes_address_stays_in_the_log(monkeypatch, caplog, url):
+    """Notes and transcripts are open to visitors; the sidecar's address and an httpx error naming it are not."""
+    import httpx
+    import respx
+
+    from vibonomics.config import get_config
+
+    monkeypatch.setenv("VIBONOMICS_SANDBOX_URL", url)
+    get_config.cache_clear()
+    settings = AppSettings()
+    settings.evals.sandbox_mode = "sidecar"
+    task = next(t for t in SUITES["quick"].tasks if t.test_count())
+    try:
+        with respx.mock(assert_all_called=False) as sidecar, caplog.at_level("WARNING"):
+            sidecar.route().mock(return_value=httpx.Response(500))
+            note, score = await runner._grade_agentic(task, dict(task.workspace), settings)
+            call = ToolCall(id="1", name="run_tests", arguments={})
+            output, _done = await runner._agentic_tool(task, dict(task.workspace), call, settings)
+    finally:
+        monkeypatch.undo()
+        get_config.cache_clear()
+    assert (note, score) == ("Tests were not executed (Sandbox unavailable).", None)
+    assert "Sandbox unavailable" in output
+    assert "sandbox-internal" not in note + output
+    assert "Sandbox sidecar call failed" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_tool_that_breaks_does_not_put_the_error_in_the_transcript(monkeypatch):
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("could not open C:/Users/someone/secret")
+
+    monkeypatch.setattr(runner.sandbox_client, "run_code", broken)
+    task = next(t for t in SUITES["quick"].tasks if t.test_count())
+    call = ToolCall(id="1", name="run_tests", arguments={})
+    assert await runner._agentic_tool(task, {}, call, AppSettings()) == (
+        "error: run_tests failed (RuntimeError)",
+        False,
+    )

@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 # As many runs as the sidecar takes at once (``MAX_CONCURRENT`` in ``sandbox/server.py``). A run past that would wait
 # there with its time already running, and be given up on before it started.
 SIDECAR_SLOTS = 2
+SANDBOX_UNAVAILABLE = "Sandbox unavailable"
 _slots: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
 
 
@@ -83,7 +84,8 @@ async def run_code(
                 duration_ms=int(data.get("duration_ms") or 0),
                 error_kind=data.get("error_kind"),
             )
-        except (httpx.HTTPError, ValueError) as exc:
-            log.warning("Sandbox sidecar call failed: %s", exc)
-            return ExecResult(None, "", f"Sandbox unavailable: {type(exc).__name__}: {exc}", False, 0)
+        except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError) as exc:
+            # The detail names the sidecar's address, and this text ends up in notes and transcripts visitors read.
+            log.warning("Sandbox sidecar call failed: %s: %s", type(exc).__name__, exc)
+            return ExecResult(None, "", SANDBOX_UNAVAILABLE, False, 0)
     return await asyncio.to_thread(executor.run, files, command, timeout, cwd=cwd)
