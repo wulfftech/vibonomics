@@ -64,7 +64,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
+        /**
+         * Logout
+         * @description End this session: the cookie goes, and a copy of it stops working too.
+         */
         post: operations["logout_api_auth_logout_post"];
         delete?: never;
         options?: never;
@@ -2289,6 +2292,11 @@ export interface components {
             env_key: string;
             /** Env Mgmt Key */
             env_mgmt_key: string;
+            /**
+             * Env Key Url
+             * @description Custom types only: the variable naming the one address the environment key is sent to
+             */
+            env_key_url?: string | null;
             /** Extra Key Label */
             extra_key_label?: string | null;
             /** Extra Key Help */
@@ -3340,6 +3348,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Too many failed logins */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
