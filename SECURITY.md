@@ -32,6 +32,47 @@ acknowledgement within a few days. There is no bounty.
   token, compared in constant time. It is the one `/api` path that does not require a session, because
   the caller (a status-line command) has none.
 
+- An environment key is sent only to the address it was set for: the provider's own, or for a custom endpoint the
+  one in `VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL`. Scheme, host and port must match. Any other address uses a key
+  saved in the app. A saved key is dropped when its provider's Base URL moves to another scheme, host or port.
+
+## Exposure to the internet
+
+An instance set up as the README's **On the internet** section says is meant to face the internet. It has one
+shared password and no user accounts.
+
+What protects it:
+
+- **Login limit.** 5 wrong passwords from one address (one /64 for IPv6), then a wait of 30 seconds that doubles
+  to 15 minutes. All addresses together get 100 wrong passwords per 15 minutes. A refused attempt does not check
+  the password, so it says nothing about it. A browser that has logged in before carries a signed cookie that
+  gives it its own count, so guesses from elsewhere cannot keep it out. The cookie does not log anyone in, and
+  a password change voids it. The counts are in memory and a restart clears them.
+- **Sessions.** A signed cookie, `HttpOnly` and `SameSite=Lax`, and `Secure` over HTTPS. It lasts 30 days. Logging
+  out ends that session on the server, so a copied cookie stops working. Changing the password ends all of them.
+- **Requests from other sites.** A change is refused when `Sec-Fetch-Site` or `Origin` says another site sent it.
+- **Host check.** Every route answers only to the allowed host names, against DNS rebinding.
+- **No password.** The app then serves private networks only, unless `VIBONOMICS_ALLOW_NO_PASSWORD` is on.
+- **Response headers.** A content policy that runs only the app's own scripts, no framing by other sites, and no
+  content sniffing. API answers are not cached. Request bodies over 2 MB are refused.
+
+Without a session, `/ping`, the login routes, the page's static files and the subscription ingest route (its own
+token) answer. The login status says whether a password is set and whether reading is open. With
+`VIBONOMICS_OPEN_READ`, visitors also read models, prices, scores and test results.
+
+What does not:
+
+- The password is kept as plain text in the environment or `.env`, like the provider keys there. Limit who can read
+  that file, and who can use Docker on the host.
+- The app speaks plain HTTP. Without HTTPS in front, the password and the session cookie cross the network in the clear.
+- The no-password rule goes by the visitor's address and the host name. A port forward or tunnel that hides
+  both looks like the private network. Set a password before you forward a port.
+- With `VIBONOMICS_FORWARDED_ALLOW_IPS=*` a client chooses the address it is counted under. Only the limit over all
+  addresses then holds.
+- During a guessing flood a browser that has never logged in may have to wait until the flood stops. Block the
+  source at the proxy.
+- There is no second factor, no separate accounts and no defence against floods of traffic. Use the proxy for those.
+
 ## Threat model for the sandbox
 
 The sandbox exists because Vibonomics runs code written by a language model. It is a separate container
@@ -74,12 +115,17 @@ empty by default).
 - A model in a Vibonomics test producing hostile or incorrect output. It is model output running in the
   sandbox; that is the point of the sandbox.
 - Anything that depends on the deployment ignoring the documented defaults: a publicly exposed instance
-  with no `VIBONOMICS_PASSWORD`, a sandbox mode set to `Local` on a shared host, or `secret.key` and the
+  with `VIBONOMICS_ALLOW_NO_PASSWORD` and no login in front, a sandbox mode set to `Local` on a shared host, or `secret.key` and the
   database copied somewhere else together.
 
 ## Hardening checklist for operators
 
-- Set `VIBONOMICS_PASSWORD`, or put the instance behind a reverse proxy that authenticates.
+- Set a long random `VIBONOMICS_PASSWORD`. Use `VIBONOMICS_ALLOW_NO_PASSWORD` only behind a reverse proxy that
+  authenticates every path.
+- Put HTTPS in front, and publish only the proxy. Have it send `Strict-Transport-Security`.
+- Set `VIBONOMICS_ALLOWED_HOSTS` to the public name and `VIBONOMICS_FORWARDED_ALLOW_IPS` to the proxy's address.
+- Read the log after a change: it warns about each setting that leaves the instance open. Failed logins are logged
+  with their address.
 - Set `VIBONOMICS_OPEN_READ` only if the model list, prices, scores and test results can be seen by anyone
   who reaches the instance. It lets visitors read; changing anything still needs the password.
 - Set `VIBONOMICS_SECRET_KEY` from a secret store rather than relying on the generated file.
