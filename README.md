@@ -89,13 +89,13 @@ Requirements: Docker with Compose v2.24 or later, and about 1 GB of RAM free (mo
 ```sh
 git clone https://github.com/wulfftech/vibonomics.git
 cd vibonomics
-cp .env.example .env     # optional; the defaults work as they are
+cp .env.example .env     # then set VIBONOMICS_PASSWORD in it, long and random
 docker compose up -d --build
 ```
 
-Open `http://localhost:2289`. No account, no sign-up, no telemetry. With no password set, anyone who
-can reach it has full control, so set `VIBONOMICS_PASSWORD` before you forward a port;
-[On the internet](#on-the-internet) lists what a public instance needs. Tagged images are published to
+Open `http://localhost:2289` and log in. No account, no sign-up, no telemetry. Without a password the app starts
+and answers every request with a 403 that names the setting; `VIBONOMICS_ALLOW_NO_PASSWORD=1` serves everyone
+without one. [On the internet](#on-the-internet) lists what a public instance needs. Tagged images are published to
 `ghcr.io/wulfftech/vibonomics`, but compose from a checkout is the supported way to run it, because the
 sandbox sidecar is part of the stack.
 
@@ -182,6 +182,9 @@ curl -s http://localhost:2289/api/models/value -H 'Content-Type: application/jso
 }'
 ```
 
+With a password set, log in first and send the cookie: `curl -c jar http://localhost:2289/api/auth/login -H
+'Content-Type: application/json' -d '{"password": "..."}'`, then add `-b jar`.
+
 The maths matches the Models page: `backend/vibonomics/pricing.py` mirrors `frontend/src/lib/pricing.ts`.
 
 ## Testing models
@@ -226,8 +229,8 @@ switches between Auto (the sidecar when configured), Local (development only) an
 | `VIBONOMICS_PORT`, `VIBONOMICS_HOST` | `2289`, `0.0.0.0` | listen address; in compose, `VIBONOMICS_PORT` picks the host port |
 | `VIBONOMICS_BIND` | empty (all) | compose only: the host address the port is published on; `127.0.0.1` behind a proxy on the same host |
 | `VIBONOMICS_URL_BASE` | empty | serve under a sub-path such as `/vibonomics` |
-| `VIBONOMICS_PASSWORD` | empty | password gate on the UI; changing it ends every session. Empty refuses requests that visibly come from the internet, and trusts the rest |
-| `VIBONOMICS_ALLOW_NO_PASSWORD` | off | serve the internet with no password; only for a proxy that asks for a login itself |
+| `VIBONOMICS_PASSWORD` | empty | password gate on the UI; changing it ends every session. Empty serves nobody |
+| `VIBONOMICS_ALLOW_NO_PASSWORD` | off | serve everyone without a password; only behind a proxy that asks for a login, or where you trust everyone who can reach the port |
 | `VIBONOMICS_OPEN_READ` | off | with a password, visitors can read models, prices, scores and test results without logging in |
 | `VIBONOMICS_ALLOWED_HOSTS` | empty | host names the app answers to, comma separated; `*.example.com` and addresses work, `*` turns the check off. Empty means any IP address and private names (`nas`, `nas.local`, `nas.lan`), and no public name |
 | `VIBONOMICS_FORWARDED_ALLOW_IPS` | empty (none) | proxies whose `X-Forwarded-*` headers are believed: addresses or networks, comma separated |
@@ -299,10 +302,8 @@ What this does and does not protect is in [SECURITY.md](SECURITY.md).
   `VIBONOMICS_ALLOWED_HOSTS` to it. Otherwise the app answers 400 and names the setting. IP addresses and private
   names work without it. A list you already have also accepts ports and IPv6 addresses now.
 - **Forwarded headers are ignored until you name the proxy.** Set `VIBONOMICS_FORWARDED_ALLOW_IPS` to its address.
-- **Without a password, requests that visibly come from the internet are refused.** A proxy or Docker can hide where
-  one comes from, so this is no protection for a public instance. Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` if
-  the proxy in front asks for a login. Devices on your own network that use a public IPv6 address count as the
-  internet here: open the app by its IPv4 address, or set one of the two.
+- **Without a password nobody is served.** Set `VIBONOMICS_PASSWORD`, or `VIBONOMICS_ALLOW_NO_PASSWORD=1` to keep
+  running without one. Until then the app starts and answers every request with a 403 that names both settings.
 - **An environment key goes only to its own address.** With `VIBONOMICS_CUSTOM_OPENAI_API_KEY`, add
   `VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL=<the endpoint's Base URL>`. Until then the key is sent nowhere, and the log,
   the provider's status and its **Test** say what to set. For a second custom endpoint, or a built-in provider
@@ -329,6 +330,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate            # or: source .venv/bin/activate
 pip install -e ".[dev]"
+export VIBONOMICS_ALLOW_NO_PASSWORD=1   # PowerShell: $env:VIBONOMICS_ALLOW_NO_PASSWORD = "1"
 python -m vibonomics                 # http://localhost:2289
 python -m pytest -q
 ruff check vibonomics tests && ruff format --check vibonomics tests

@@ -44,7 +44,7 @@ class AppConfig:
     allowed_hosts: tuple[str, ...] = ()
     # With a password set, let visitors read without logging in; changing anything still needs the password.
     open_read: bool = False
-    # Serve the internet with no password, because a proxy in front asks for one. See ``front_door.py``.
+    # Serve everyone with no password. Without this, no password means nobody is served. See ``front_door.py``.
     allow_no_password: bool = False
     # Peers whose X-Forwarded-* headers are believed: addresses and networks, comma separated. Empty means none.
     forwarded_allow_ips: str = ""

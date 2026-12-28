@@ -21,6 +21,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate            # or: source .venv/bin/activate
 pip install -e ".[dev]"
+export VIBONOMICS_ALLOW_NO_PASSWORD=1   # PowerShell: $env:VIBONOMICS_ALLOW_NO_PASSWORD = "1"
 python -m vibonomics                 # http://localhost:2289, config in ./config
 ```
 

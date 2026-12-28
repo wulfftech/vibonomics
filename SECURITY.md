@@ -53,8 +53,8 @@ What protects it:
 - **Requests from other pages.** A change is refused when `Sec-Fetch-Site` or `Origin` says another page sent it,
   another port or a sibling name included.
 - **Host check.** Every route answers only to the allowed host names, against DNS rebinding.
-- **No password.** The app refuses requests that visibly come from the internet, unless
-  `VIBONOMICS_ALLOW_NO_PASSWORD` is on. This is a guess with gaps, listed below.
+- **No password.** The app then serves nobody but its own `/ping`, unless `VIBONOMICS_ALLOW_NO_PASSWORD` is on. It
+  does not try to tell the internet from the local network: a proxy or Docker can hide where a request comes from.
 - **Response headers.** A content policy that runs only the app's own scripts, no framing by other sites, and no
   content sniffing. API answers are not cached.
 - **Size limits.** Login bodies over 4 KB, other bodies over 2 MB, headers over 32 KB and forwarded headers over 2 KB are refused, the headers
@@ -72,10 +72,7 @@ What does not:
 - The password is kept as plain text in the environment or `.env`, like the provider keys there. Limit who can read
   that file, and who can use Docker on the host.
 - The app speaks plain HTTP. Without HTTPS in front, the password and the session cookie cross the network in the clear.
-- The no-password rule goes by the visitor's address and by what a proxy says of it. When the address is hidden, the
-  internet looks like the private network and gets full control. An nginx `proxy_pass` without `proxy_set_header`
-  hides it, and so can Docker Desktop, rootless Docker and Docker's userland proxy. The host name is no help: the
-  visitor writes it. Set a password before you forward a port.
+- With `VIBONOMICS_ALLOW_NO_PASSWORD` anyone who can reach the port has full control, and spends through your keys.
 - An address in `VIBONOMICS_FORWARDED_ALLOW_IPS` that direct clients also arrive from, such as the Docker gateway with
   port 2289 published, lets them write the address they are counted under. Set `VIBONOMICS_BIND`.
 - With `VIBONOMICS_FORWARDED_ALLOW_IPS=*` a client chooses the address it is counted under. Only the limit over all

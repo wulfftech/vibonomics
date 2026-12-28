@@ -66,7 +66,7 @@ ROUTES = ["/", "/ping", "/assets/app.js", "/no/such/page", "/api/auth/status", "
 @pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
 @pytest.mark.parametrize("password", ["", "a-long-password"], ids=["open", "password"])
 def test_a_rebinding_page_reaches_no_route(start, base, password):
-    client = start(URL_BASE=base, PASSWORD=password, OPEN_READ="1")
+    client = start(URL_BASE=base, PASSWORD=password, OPEN_READ="1", ALLOW_NO_PASSWORD="1")
     for path in [*ROUTES, *(base + route for route in ROUTES)]:
         refused = client.get(path, headers={"Host": "rebound.example.net:2289"})
         assert refused.status_code == 400, path
@@ -169,47 +169,47 @@ def test_parsing_a_host_header(header, host):
 # -- no password ------------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
 @pytest.mark.parametrize(
     ("client", "headers"),
     [
-        ("8.8.8.8", {}),
-        ("2606:4700:4700::1111", {}),
-        ("::ffff:8.8.8.8", {}),
-        ("192.168.1.9", {"Host": "8.8.8.8:2289"}),
-        # A proxy this app was not told about still gives the visitor away.
-        ("192.168.1.2", {"X-Forwarded-For": "8.8.8.8"}),
-        ("192.168.1.2", {"X-Forwarded-For": "8.8.8.8:5123, 192.168.1.2"}),
-        ("192.168.1.2", {"X-Forwarded-For": "[2606:4700:4700::1111]:443"}),
-        ("192.168.1.2", {"X-Real-IP": "8.8.8.8"}),
-        ("192.168.1.2", {"X-Forwarded-Host": "vibonomics.example.com"}),
-        # Teredo and 6to4: Python calls some of these private.
-        ("2001:0:4136:e378:8000:63bf:3fff:fdd2", {}),
-        ("2002:808:808::1", {}),
-        ("203.0.113.9", {}),
-        ("192.168.1.2", {"Forwarded": "for=8.8.8.8"}),
-        ("192.168.1.2", {"CF-Connecting-IP": "8.8.8.8"}),
-        ("192.168.1.2", {"True-Client-IP": "8.8.8.8"}),
-        ("192.168.1.2", {"Via": "1.1 edge"}),
+        # What the app receives when a proxy or Docker hides the visitor: nothing here says "internet".
+        ("127.0.0.1", {"Host": "127.0.0.1:2289"}),  # nginx's plain proxy_pass
+        ("172.18.0.5", {"Host": "vibonomics:2289"}),  # a proxy in a container beside it
+        ("172.18.0.1", {"Host": "localhost"}),  # through the Docker gateway, with a Host the attacker wrote
+        ("192.168.1.9", {"Host": "nas.lan"}),
+        ("8.8.8.8", {"Host": "8.8.8.8:2289"}),
+        ("8.8.8.8", {"Host": "vibonomics.example.com"}),
     ],
 )
-def test_without_a_password_the_internet_is_refused(start, client, headers):
-    for path in ("/", "/assets/app.js", "/api/providers", "/api/auth/status"):
-        refused = start(client=client).get(path, headers=headers)
+def test_without_a_password_nobody_is_served(start, base, client, headers):
+    app = start(client=client, URL_BASE=base, ALLOWED_HOSTS="", OPEN_READ="1")
+    for path in ("/", "/assets/app.js", "/api/providers", "/api/settings", "/api/auth/status", "/ping/x", "//ping"):
+        refused = app.get(base + path, headers=headers)
         assert refused.status_code == 403, path
-        assert "VIBONOMICS_PASSWORD" in refused.text
+        assert "VIBONOMICS_PASSWORD" in refused.text and "VIBONOMICS_ALLOW_NO_PASSWORD" in refused.text
+    for path in ("/api/refresh", "/api/auth/login", "/api/subscription/ingest/claude"):
+        assert app.post(base + path, json={}, headers=headers).status_code == 403, path
 
 
-def test_without_a_password_a_listed_public_name_needs_the_opt_in(start):
-    headers = {"Host": "vibonomics.example.com"}
-    assert start(ALLOWED_HOSTS="vibonomics.example.com").get("/api/providers", headers=headers).status_code == 403
-    opted = start(client="8.8.8.8", ALLOWED_HOSTS="vibonomics.example.com", ALLOW_NO_PASSWORD="1")
-    assert opted.get("/api/providers", headers=headers).status_code == 200
+def test_without_a_password_a_websocket_is_closed(start):
+    with pytest.raises(WebSocketDisconnect), start().websocket_connect("/api/events"):
+        pass
 
 
-@pytest.mark.parametrize("host", ["localhost:2289", "192.168.1.20:2289", "nas:2289", "nas.lan", "[fd00::5]:2289"])
-def test_without_a_password_the_local_network_is_served(start, host):
-    for client in ("127.0.0.1", "192.168.1.9", "172.18.0.1", "100.64.0.9", "fd00::9"):
-        assert start(client=client).get("/api/providers", headers={"Host": host}).status_code == 200
+@pytest.mark.parametrize("base", ["", "/vibonomics"], ids=["root", "url-base"])
+def test_without_a_password_the_healthcheck_still_passes(start, base):
+    app = start(client="127.0.0.1", URL_BASE=base)
+    for path in ("/ping", f"{base}/ping"):
+        assert app.get(path, headers={"Host": "127.0.0.1:2289"}).text == "pong"
+
+
+def test_the_opt_in_serves_everyone_without_a_password(start):
+    for client in ("127.0.0.1", "192.168.1.9", "8.8.8.8"):
+        assert start(client=client, ALLOW_NO_PASSWORD="1").get("/api/providers").status_code == 200
+    app = start(ALLOW_NO_PASSWORD="1", ALLOWED_HOSTS="vibonomics.example.com")
+    assert app.get("/api/providers", headers={"Host": "vibonomics.example.com"}).status_code == 200
+    assert app.get("/api/providers", headers={"Host": "rebound.example.net"}).status_code == 400
 
 
 def test_with_a_password_the_internet_gets_the_login(start):
@@ -223,8 +223,8 @@ def test_with_a_password_the_internet_gets_the_login(start):
 @pytest.mark.parametrize(
     ("settings", "says"),
     [
-        ({}, "a proxy or Docker can hide that"),
-        ({"ALLOW_NO_PASSWORD": "1"}, "from the internet too"),
+        ({}, "every request is refused"),
+        ({"ALLOW_NO_PASSWORD": "1"}, "anyone who can reach this port"),
         ({"PASSWORD": "short"}, "shorter than 12"),
         ({"PASSWORD": "a-long-password", "ALLOWED_HOSTS": "*"}, "Host check is off"),
         ({"PASSWORD": "a-long-password", "FORWARDED_ALLOW_IPS": "*"}, "login limit per client can be avoided"),
@@ -280,7 +280,8 @@ def test_oversized_headers_are_refused_before_anything_reads_them(start, monkeyp
 
 
 def test_a_long_content_length_is_refused(start):
-    response = start().post("/api/auth/login", headers={"Content-Length": "9" * 5000}, content=b"")
+    client = start(PASSWORD="a-long-password")
+    response = client.post("/api/auth/login", headers={"Content-Length": "9" * 5000}, content=b"")
     assert response.status_code == 413
 
 
@@ -485,7 +486,7 @@ def test_there_is_no_api_docs_page(start):
 
 
 def test_the_page_runs_only_its_own_scripts(start):
-    page = start(URL_BASE="/vibonomics").get("/vibonomics/settings")
+    page = start(URL_BASE="/vibonomics", PASSWORD="a-long-password").get("/vibonomics/settings")
     policy = page.headers["content-security-policy"]
     script = re.search(r"<script>(.*?)</script>", page.text, re.DOTALL)[1]
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()

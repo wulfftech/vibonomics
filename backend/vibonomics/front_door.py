@@ -14,7 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .config import get_config
-from .hosts import host_allowed, is_local_name, is_private, parse_host, parse_ip
+from .hosts import host_allowed, parse_host, parse_ip
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +30,8 @@ _PROXY_HEADERS = frozenset(
 
 BAD_HOST = "This address is not allowed. Add its host name to VIBONOMICS_ALLOWED_HOSTS and restart."
 NO_PASSWORD = (
-    "No password is set, and this request came from the internet. Set VIBONOMICS_PASSWORD, or "
-    "VIBONOMICS_ALLOW_NO_PASSWORD=1 if a proxy in front asks for a login."
+    "No password is set. Set VIBONOMICS_PASSWORD and restart, or VIBONOMICS_ALLOW_NO_PASSWORD=1 to serve everyone "
+    "without one."
 )
 
 HEADERS = {
@@ -55,45 +55,11 @@ def headers_too_large(raw: list[tuple[bytes, bytes]]) -> bool:
     return len(raw) > MAX_HEADERS or total > MAX_HEADER_BYTES or proxy > MAX_PROXY_HEADER_BYTES
 
 
-def _is_public_address(value: str) -> bool:
-    ip = parse_ip(value)
-    return ip is not None and not is_private(ip)
-
-
-def _is_local_host(value: str) -> bool:
-    """Whether a ``Host`` value names this machine or something on a private network."""
-    host = parse_host(value)
-    if host is None:
-        return False
-    ip = parse_ip(host)
-    return is_private(ip) if ip else is_local_name(host)
-
-
 def _forwarded_addresses(headers: Headers) -> list[str]:
     """The last addresses in ``X-Forwarded-For`` and ``X-Real-IP``, without ports. Proxies append, so the last count."""
     values = [*headers.getlist("x-forwarded-for"), *headers.getlist("x-real-ip")]
     entries = [text for entry in ",".join(values).split(",") if (text := entry.strip())]
     return [text if parse_ip(text) else parse_host(text) or text for text in entries[-MAX_FORWARDED_ENTRIES:]]
-
-
-# Set by a CDN, a tunnel or a proxy that says nothing in X-Forwarded-For.
-_OUTSIDE_HEADERS = ("forwarded", "via", "cf-connecting-ip", "true-client-ip")
-
-
-def seen_from_outside(client: str | None, headers: Headers) -> bool:
-    """Whether anything about a request says it came from the internet.
-
-    Used only to refuse, so the forwarded headers count here whoever sent them: a client that invents one can shut
-    out nobody but itself.
-    """
-    if client and _is_public_address(client):
-        return True
-    if any(name in headers for name in _OUTSIDE_HEADERS):
-        return True
-    if any(_is_public_address(address) for address in _forwarded_addresses(headers)):
-        return True
-    names = [headers.get("host", ""), *",".join(headers.getlist("x-forwarded-host")).split(",")]
-    return any(not _is_local_host(name) for name in names if name.strip())
 
 
 class FrontDoor:
@@ -123,13 +89,15 @@ class FrontDoor:
 
     def _refusal(self, scope: Scope, headers: Headers) -> PlainTextResponse | None:
         cfg = get_config()
+        # Nobody, and not only the internet: a proxy or Docker can hide where a request comes from, and the host name is
+        # the sender's to write. /ping says only that the app is up, and the container's healthcheck needs it.
+        ping = scope["path"] in ("/ping", f"{cfg.url_base}/ping")
+        if not cfg.password and not cfg.allow_no_password and not ping:
+            return PlainTextResponse(NO_PASSWORD, status_code=403)
         sent = headers.getlist("host")
         host = parse_host(sent[0]) if len(sent) == 1 else None
         if host is None or not host_allowed(host, cfg.allowed_hosts):
             return PlainTextResponse(BAD_HOST, status_code=400)
-        client = scope.get("client")
-        if not cfg.password and not cfg.allow_no_password and seen_from_outside(client and client[0], headers):
-            return PlainTextResponse(NO_PASSWORD, status_code=403)
         length = headers.get("content-length", "")
         if length.isdecimal() and (len(length) > 18 or int(length) > MAX_BODY_BYTES):
             return PlainTextResponse("Request body too large", status_code=413)

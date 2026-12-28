@@ -20,21 +20,6 @@ LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".lan", ".h
 _HOST = re.compile(r"(?:\[([0-9a-f:.]+)\]|([a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?)\.?)(?::\d{0,5})?", re.IGNORECASE)
 _HOST_MAX = 300  # a DNS name is at most 253 characters
 _DEFAULT_PORTS = {"http": 80, "https": 443}
-# Written out, because Python's is_global calls Teredo and 6to4 private, and those reach the internet.
-_PRIVATE_NETWORKS = tuple(
-    ipaddress.ip_network(net)
-    for net in (
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "100.64.0.0/10",
-        "::1/128",
-        "fe80::/10",
-        "fc00::/7",
-    )
-)
 
 
 def parse_ip(value: str) -> IPAddress | None:
@@ -46,11 +31,6 @@ def parse_ip(value: str) -> IPAddress | None:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         return ip.ipv4_mapped
     return ip
-
-
-def is_private(ip: IPAddress) -> bool:
-    """An address of this machine or of a private network. Everything else counts as the internet."""
-    return any(ip in net for net in _PRIVATE_NETWORKS)
 
 
 def parse_host(value: str) -> str | None:
