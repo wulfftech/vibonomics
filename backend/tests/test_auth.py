@@ -104,11 +104,12 @@ def _set_cookies(response) -> dict[str, str]:
     ],
 )
 def test_cookie_flags(client, scheme, headers, secure):
+    path = "Path=/vibonomics" if "/vibonomics" in str(client.base_url) else "Path=/"
     browser = TestClient(client.app, base_url=str(client.base_url).replace("http", scheme, 1))
     cookies = _set_cookies(browser.post("/api/auth/login", json={"password": "hunter2"}, headers=headers))
-    assert set(cookies) == {"vibonomics_session", "vibonomics_device"}
+    assert set(cookies) == {"vibonomics_sid", "vibonomics_device"}
     for line in cookies.values():
-        assert "HttpOnly" in line and "SameSite=lax" in line and "Path=/" in line
+        assert "HttpOnly" in line and "SameSite=lax" in line and line.split("; ").count(path) == 1
         assert ("Secure" in line) is secure
 
 
@@ -169,6 +170,31 @@ def test_another_site_cannot_log_in_log_out_or_change_anything(client, headers):
     for path in ("/api/auth/login", "/api/auth/logout", "/api/refresh"):
         assert client.post(path, json={}, headers=headers).status_code == 403, path
     assert client.get("/api/providers").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("host", "headers", "status"),
+    [
+        # Another service on the same host name. Over plain HTTP the browser sends no Sec-Fetch-Site.
+        ("nas.lan:2289", {"Origin": "http://nas.lan:8080"}, 403),
+        ("nas.lan:2289", {"Origin": "http://nas.lan"}, 403),
+        ("nas.lan:2289", {"Origin": "http://nas.lan:8080", "Sec-Fetch-Site": "same-site"}, 403),
+        ("app.example.com", {"Origin": "https://app.example.com:8443"}, 403),
+        # Another site under the listed wildcard.
+        ("app.example.com", {"Origin": "https://evil.example.com"}, 403),
+        ("app.example.com", {"Origin": "https://evil.example.com", "Sec-Fetch-Site": "same-site"}, 403),
+        # The app's own page, straight and behind a proxy that rewrites Host.
+        ("nas.lan:2289", {"Origin": "http://nas.lan:2289"}, 200),
+        ("app.example.com", {"Origin": "https://app.example.com", "Sec-Fetch-Site": "same-origin"}, 200),
+        ("nas.lan:2289", {"Origin": "https://vibonomics.example.net"}, 200),
+        ("nas.lan:2289", {"Origin": "https://vibonomics.example.net:8443"}, 403),
+    ],
+)
+def test_only_the_apps_own_page_may_write(client, monkeypatch, host, headers, status):
+    monkeypatch.setenv("VIBONOMICS_ALLOWED_HOSTS", "nas.lan,*.example.com,vibonomics.example.net")
+    get_config.cache_clear()
+    response = client.post("/api/auth/logout", headers={"Host": host, **headers})
+    assert response.status_code == status
 
 
 def test_turning_the_host_check_off_does_not_let_other_sites_write(client, monkeypatch):

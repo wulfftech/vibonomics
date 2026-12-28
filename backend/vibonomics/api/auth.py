@@ -26,13 +26,14 @@ from pydantic import BaseModel
 from ..config import get_config
 from ..crypto import derive_secret
 from ..db import session_scope
-from ..hosts import host_patterns, matches
-from ..login_limit import client_key, limiter
+from ..hosts import host_patterns, parse_host
+from ..login_limit import client_keys, limiter
 from ..orm import Setting
 
 log = logging.getLogger(__name__)
 
-COOKIE = "vibonomics_session"
+# Not the 1.x name: a cookie left over from there has another path and would hide this one.
+COOKIE = "vibonomics_sid"
 MAX_AGE = 30 * 24 * 3600
 # Marks a browser that has logged in before. It grants nothing; it only keeps that browser out of the limit that all
 # clients share (``login_limit.py``).
@@ -78,7 +79,11 @@ def _host_key(netloc: str) -> str:
 
 
 def _origin_is_ours(origin: str, request: Request) -> bool:
-    """Whether an ``Origin`` header names this app: the Host header, a proxy's X-Forwarded-Host, or a listed host.
+    """Whether an ``Origin`` header names this app: the Host header or a proxy's X-Forwarded-Host, port included.
+
+    A listed host counts too, for a proxy that rewrites Host and names the original nowhere. Then the ``Origin`` must
+    have no port of its own and be listed by its full name: another port is another service, and ``*.example.com`` is
+    everyone under it.
 
     A page on another site cannot set X-Forwarded-Host on a request it sends without a CORS preflight, which the API
     never answers, so trusting it here lets a proxy that rewrites Host through without opening a cross-site hole.
@@ -93,8 +98,12 @@ def _origin_is_ours(origin: str, request: Request) -> bool:
     names = {_host_key(name) for value in ours for name in value.split(",") if name.strip()}
     if _host_key(parts.netloc) in names:
         return True
-    # A bare "*" in the list turns the Host check off. It vouches for no origin, so ``matches`` ignores it.
-    return matches((parts.hostname or "").lower(), host_patterns(get_config().allowed_hosts))
+    origin_host = parse_host(parts.netloc)
+    if origin_host is None or ":" in _host_key(parts.netloc).rpartition("]")[2]:
+        return False
+    if origin_host == parse_host(request.headers.get("host", "")):
+        return False  # Host was not rewritten, and its port differs
+    return origin_host in host_patterns(get_config().allowed_hosts)
 
 
 def is_cross_site_write(request: Request) -> bool:
@@ -105,16 +114,15 @@ def is_cross_site_write(request: Request) -> bool:
     says where the page came from, and a page cannot forge either header:
 
     - ``Sec-Fetch-Site`` decides when it is sent. Browsers send it only to HTTPS and localhost, so over plain HTTP
-      to a LAN address it is missing and ``Origin`` has to decide.
+      to a LAN address it is missing and ``Origin`` has to decide. ``same-site`` is refused like ``cross-site``: it is
+      another port or another name under the same domain.
     - A request with neither header is a script such as curl, which is how the status-line command posts.
     """
     if request.method in READ_METHODS:
         return False
     site = request.headers.get("sec-fetch-site", "").strip().lower()
-    if site == "cross-site":
-        return True
-    if site in {"same-origin", "none"}:
-        return False
+    if site:
+        return site not in {"same-origin", "none"}
     origin = request.headers.get("origin")
     return origin is not None and not _origin_is_ours(origin, request)
 
@@ -213,6 +221,11 @@ def _wait_text(seconds: int) -> str:
     return f"{-(-seconds // 60)} minutes"
 
 
+def _cookie_path() -> str:
+    """The app's own path, so that other apps on the same host name are not sent the cookies."""
+    return get_config().url_base or "/"
+
+
 def _over_https(request: Request) -> bool:
     """Whether the browser reached the app over HTTPS.
 
@@ -227,10 +240,11 @@ def login(body: LoginIn, response: Response, request: Request) -> AuthStatus:
     expected = get_config().password
     if not expected:
         return AuthStatus(enabled=False, authenticated=True)
-    address = client_key(request.client.host if request.client else None)
+    keys = client_keys(request.client.host if request.client else None)
+    address = keys[0]
     device = _cookie_id(request.cookies.get(DEVICE_COOKIE), "vibonomics-device", DEVICE_MAX_AGE)
     passed, wait = limiter.attempt(
-        f"device {device}" if device else address,
+        [f"device {device}"] if device else keys,
         known_browser=device is not None,
         check=lambda: _same_password(body.password, expected),
     )
@@ -252,7 +266,7 @@ def login(body: LoginIn, response: Response, request: Request) -> AuthStatus:
         httponly=True,
         samesite="lax",
         secure=secure,
-        path="/",
+        path=_cookie_path(),
     )
     if device is None:
         response.set_cookie(
@@ -262,7 +276,7 @@ def login(body: LoginIn, response: Response, request: Request) -> AuthStatus:
             httponly=True,
             samesite="lax",
             secure=secure,
-            path="/",
+            path=_cookie_path(),
         )
     return AuthStatus(enabled=True, authenticated=True, open_read=open_read())
 
@@ -272,5 +286,5 @@ def logout(request: Request, response: Response) -> AuthStatus:
     """End this session: the cookie goes, and a copy of it stops working too."""
     if auth_enabled() and (session_id := _session_id(request)):
         _revoke(session_id)
-    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(COOKIE, path=_cookie_path())
     return AuthStatus(enabled=auth_enabled(), authenticated=False, open_read=open_read())
