@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from .db import session_scope
 from .http import FetchError, get_json
 from .orm import ProviderConfig, UsageDay, UsageKey, utcnow
-from .provider_service import resolve
+from .provider_service import resolve_at_home
 from .providers.openrouter import API as OPENROUTER_API
 
 log = logging.getLogger(__name__)
@@ -491,7 +491,7 @@ def summarize(session: Session, days: int, provider_id: int | None, key_hash: st
                 UsageDay.provider_config_id == p.id, UsageDay.key_hash == ""
             )
         ).one()
-        mgmt_key = resolve(p).mgmt_key
+        mgmt_key = resolve_at_home(p).mgmt_key
         accounts.append(AccountSummary(p.id, p.name, mgmt_key is not None, synced, first, last))
         identity[p.id] = hashlib.sha256(mgmt_key.encode()).hexdigest() if mgmt_key else None
 

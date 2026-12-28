@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -15,10 +14,11 @@ from sqlalchemy.orm import Session
 from .. import crypto, events
 from ..catalog.modelsdev import load_catalog
 from ..db import get_session, session_scope
+from ..hosts import url_origin
 from ..http import FetchError, public_url
 from ..jobs import is_running, run_job, spawn
 from ..orm import Balance, ProviderConfig
-from ..provider_service import env_locked, resolve, resolve_draft
+from ..provider_service import env_keys_go_to, env_locked, key_hint, resolve, resolve_draft
 from ..providers.base import FetchContext, ResolvedProvider
 from ..providers.registry import all_specs, get_adapter_class
 from ..settings_store import load_settings
@@ -52,6 +52,9 @@ class ProviderTypeOut(BaseModel):
     options: list[OptionFieldOut]
     env_key: str
     env_mgmt_key: str
+    env_key_url: str | None = Field(
+        None, description="Custom types only: the variable naming the one address the environment key is sent to"
+    )
     extra_key_label: str | None = None
     extra_key_help: str | None = None
     extra_key_env: str | None = None
@@ -160,6 +163,7 @@ def provider_types() -> list[ProviderTypeOut]:
             options=[OptionFieldOut(**o.__dict__) for o in s.options],
             env_key=s.env_key,
             env_mgmt_key=s.env_mgmt_key,
+            env_key_url=s.env_key_url,
             extra_key_label=s.extra_key_label,
             extra_key_help=s.extra_key_help,
             extra_key_env=s.env_extra_key if s.extra_key_label else None,
@@ -176,7 +180,7 @@ def _balance_out(b: Balance | None) -> BalanceOut | None:
 
 def _provider_out(p: ProviderConfig, session: Session) -> ProviderOut:
     resolved = resolve(p)
-    key_locked, mgmt_locked, extra_locked = env_locked(p.type)
+    key_locked, mgmt_locked, extra_locked = env_locked(p)
     cls = get_adapter_class(p.type)
     return ProviderOut(
         id=p.id,
@@ -265,15 +269,15 @@ def _forget_keys_on_a_move(p: ProviderConfig, base_url: str) -> None:
     """Drop the stored keys when the base URL moves to another scheme or host.
 
     A refresh sends them to whatever the row names, so without this anything that can reach the API could name a host
-    of its own and be sent them. A key from the environment cannot be dropped: with no password to say who is asking,
-    the move is refused instead, unless it goes back to the provider's own host.
+    of its own and be sent them. A key from the environment is never sent to another address (``resolve``), but with
+    no password to say who is asking, a row that uses one also stays where it is.
     """
     cls = get_adapter_class(p.type)
     default = cls.spec.default_base_url if cls else ""
     moved_to = _origin(base_url.strip(), default)
     if moved_to == _origin(p.base_url, default):
         return
-    if not auth_enabled() and moved_to != _origin(None, default) and any(env_locked(p.type)):
+    if cls and not auth_enabled() and any(env_locked(p)) and not env_keys_go_to(cls.spec, base_url):
         raise HTTPException(400, ENV_KEY_MOVE)
     p.api_key_enc = p.mgmt_key_enc = p.extra_key_enc = None
 
@@ -349,9 +353,10 @@ async def test_provider(provider_id: int, body: ProviderTestOverride | None = No
     return result
 
 
-def _origin(url: str | None, default: str = "") -> tuple[str, str]:
-    parts = urlsplit((url or "").strip() or default)
-    return parts.scheme.lower(), parts.netloc.lower()
+def _origin(url: str | None, default: str = "") -> object:
+    """Scheme, host and port, or the text itself when it is not a URL, so that two bad values are not the same place."""
+    text = (url or "").strip() or default
+    return url_origin(text) or text
 
 
 def _withhold_stored_keys(cfg: ResolvedProvider, body: ProviderTestOverride | None) -> bool:
@@ -399,11 +404,14 @@ async def _run_test(resolved: ResolvedProvider, settings: Any) -> TestResult:
     adapter = adapter_cls(resolved, FetchContext(catalog=catalog, settings=settings))
     try:
         message = await asyncio.wait_for(adapter.test_connection(), 45)
+        if resolved.withheld and not resolved.api_key:
+            message = f"{message} {resolved.withheld}"
         return TestResult(ok=True, message=message)
     except TimeoutError:
         return TestResult(ok=False, message="Timed out after 45 seconds")
     except FetchError as exc:
-        return TestResult(ok=False, message=str(exc) or "The provider rejected the request")
+        text = str(exc) or "The provider rejected the request"
+        return TestResult(ok=False, message=f"{text} {key_hint(resolved, exc.status)}".strip())
     except Exception as exc:  # a bad base URL or unexpected payload should still explain itself
         return TestResult(ok=False, message=f"{type(exc).__name__}: {exc}"[:500])
 

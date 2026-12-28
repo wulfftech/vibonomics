@@ -23,7 +23,7 @@ from .catalog.modelsdev import ModelsDevCatalog, load_catalog
 from .db import session_scope
 from .http import FetchError
 from .orm import Balance, BenchmarkScore, Model, ModelAlias, PriceHistory, ProviderConfig, RefreshRun
-from .provider_service import build_adapter, provider_api_key, resolve
+from .provider_service import build_adapter, key_hint, provider_api_key, resolve_at_home
 from .providers.base import BalanceInfo, FetchContext, ModelOffer
 from .scoring import source_in_use
 from .settings_store import AppSettings, load_settings
@@ -224,6 +224,8 @@ async def _refresh_models(run_id: int, provider_ids: set[int] | None = None) -> 
         except Exception as exc:
             text = failure_text(exc, PROVIDER_TIMEOUT)
             msg = text if text.startswith(("GET", "POST")) else f"{type(exc).__name__}: {text}"
+            if isinstance(exc, FetchError) and exc.status and (hint := key_hint(adapter.cfg, exc.status)):
+                msg = f"{hint} {msg}"  # first, so the cuts below cannot lose it
             log.warning("Models refresh failed for %s: %s", cfg.name, msg)
             stats["failed"] += 1
             stats["errors"].append(f"{cfg.name}: {msg[:300]}")
@@ -533,7 +535,7 @@ async def _refresh_usage(run_id: int) -> dict[str, Any]:
     stats: dict[str, Any] = {"ok": 0, "failed": 0, "partial": 0, "errors": [], "rows": 0, "skipped": 0}
 
     async def one(cfg: ProviderConfig) -> None:
-        resolved = resolve(cfg)
+        resolved = resolve_at_home(cfg)
         if not resolved.mgmt_key:
             stats["skipped"] += 1  # a normal key cannot read the activity API
             return

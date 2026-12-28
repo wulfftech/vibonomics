@@ -66,6 +66,8 @@ class ProviderSpec:
     extra_key_label: str | None = None
     """A second optional secret (for example a Claude Code login token for usage tracking)."""
     extra_key_help: str | None = None
+    other_base_urls: tuple[str, ...] = ()
+    """The provider's own addresses besides the two above. An environment key may be sent to them."""
 
     @property
     def env_key(self) -> str:
@@ -78,6 +80,11 @@ class ProviderSpec:
     @property
     def env_extra_key(self) -> str:
         return f"VIBONOMICS_{self.type.upper().replace('-', '_')}_EXTRA_KEY"
+
+    @property
+    def env_key_url(self) -> str | None:
+        """Names the one address a custom endpoint's environment keys are for. Other types know their own."""
+        return f"{self.env_key}_URL" if self.custom else None
 
 
 @dataclass
@@ -166,6 +173,8 @@ class ResolvedProvider:
     base_url: str | None
     options: dict[str, Any]
     extra_key: str | None = None
+    withheld: str | None = None
+    """Why an environment key was left out, when one is set but not for this row's address."""
 
 
 @dataclass

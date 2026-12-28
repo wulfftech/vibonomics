@@ -25,6 +25,7 @@ class MoonshotAdapter(ProviderAdapter):
         homepage="https://platform.kimi.ai",
         default_base_url=API,
         anthropic_base_url="https://api.moonshot.ai/anthropic",
+        other_base_urls=(API_CN,),
         modelsdev_ids=("moonshotai",),
         keys_url="https://platform.kimi.ai/console/api-keys",
         billing_url="https://platform.kimi.ai/console",

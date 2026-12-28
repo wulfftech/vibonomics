@@ -168,6 +168,44 @@ describe('ProvidersSection: testing an existing provider', () => {
   });
 });
 
+describe('ProvidersSection: a key from the environment', () => {
+  beforeEach(() => fetchMock.mockReset());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('locks the key at its own address and takes a typed one for another', async () => {
+    serve({ providers: [{ ...PROVIDER, api_key_locked: true }] });
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit Kimi' }));
+    expect(form.getByLabelText('API key')).toBeDisabled();
+
+    await user.clear(form.getByLabelText('Base URL'));
+    await user.type(form.getByLabelText('Base URL'), 'https://other.example/v1');
+    expect(form.getByLabelText('API key')).toBeEnabled();
+    await user.type(form.getByLabelText('API key'), 'sk-other');
+    await user.click(form.getByRole('button', { name: 'Test' }));
+
+    await waitFor(() => expect(testedBody()).toMatchObject({ api_key: 'sk-other' }));
+  });
+
+  it('names the address variable for a type that has one, and only then', async () => {
+    const named = { ...TYPE, env_key_url: 'VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL' };
+    serve({ override: (url) => (url === 'api/providers/types' ? json([named]) : undefined) });
+    const user = userEvent.setup();
+    const { unmount } = renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText('VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL')).toBeInTheDocument();
+    unmount();
+
+    serve();
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText('VIBONOMICS_MOONSHOT_API_KEY')).toBeInTheDocument();
+    expect(screen.queryByText(/and its address in/)).toBeNull();
+  });
+});
+
 describe('ProvidersSection: the rows', () => {
   beforeEach(() => {
     fetchMock.mockReset();

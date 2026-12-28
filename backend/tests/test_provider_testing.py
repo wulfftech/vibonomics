@@ -8,10 +8,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from vibonomics import jobs
 from vibonomics.api import providers as api
 from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
 from vibonomics.orm import ProviderConfig
+from vibonomics.provider_service import resolve, resolve_at_home, withheld_env_keys
 from vibonomics.providers.registry import ADAPTERS
 
 
@@ -460,20 +462,188 @@ def test_a_change_of_path_keeps_the_keys_and_a_key_sent_with_a_move_is_stored(mo
     assert _stored(provider_id) == ("for-the-gateway", "https://gateway.example/v1")
 
 
-def test_a_key_from_the_environment_is_not_redirected_without_a_password(monkeypatch):
+def _row(ptype: str, base_url: str | None, **fields) -> int:
+    with session_scope() as session:
+        row = ProviderConfig(type=ptype, name=f"Row {base_url}", enabled=True, options={}, base_url=base_url, **fields)
+        session.add(row)
+        session.flush()
+        return row.id
+
+
+@pytest.fixture
+def no_password(monkeypatch):
     monkeypatch.delenv("VIBONOMICS_PASSWORD", raising=False)
-    monkeypatch.setenv(ADAPTERS["openrouter"].spec.env_key, "from-the-environment")
     get_config.cache_clear()
+    yield
+    monkeypatch.undo()
+    get_config.cache_clear()
+
+
+def test_a_key_from_the_environment_is_not_redirected_without_a_password(monkeypatch, no_password):
+    monkeypatch.setenv(ADAPTERS["openrouter"].spec.env_key, "from-the-environment")
     provider_id = _seed()
     client = _client(monkeypatch)
-    try:
-        refused = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://attacker.example/v1"})
-        assert refused.status_code == 400 and "environment" in refused.json()["detail"]
-        assert _stored(provider_id) == ("stored-key", None)
-        monkeypatch.setenv("VIBONOMICS_PASSWORD", "hunter2")  # now only the owner can reach the route
-        get_config.cache_clear()
-        allowed = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://gateway.example/v1"})
-        assert allowed.status_code == 200
-    finally:
-        monkeypatch.undo()
-        get_config.cache_clear()
+    refused = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://attacker.example/v1"})
+    assert refused.status_code == 400 and "environment" in refused.json()["detail"]
+    assert _stored(provider_id) == ("stored-key", None)
+
+    monkeypatch.setenv("VIBONOMICS_PASSWORD", "hunter2")  # now only the owner can reach the route
+    get_config.cache_clear()
+    moved = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://gateway.example/v1"})
+    assert moved.status_code == 200
+    # The owner may move the row. The environment key still does not go with it.
+    assert (moved.json()["api_key_set"], moved.json()["api_key_locked"]) == (False, False)
+
+
+# -- an environment key goes only to the address it was set for -------------------------------------------------------
+
+CUSTOM_KEY = "VIBONOMICS_CUSTOM_OPENAI_API_KEY"
+CUSTOM_KEY_URL = "VIBONOMICS_CUSTOM_OPENAI_API_KEY_URL"
+
+
+def _key(provider_id: int) -> str | None:
+    with session_scope() as session:
+        return resolve(session.get(ProviderConfig, provider_id)).api_key
+
+
+@pytest.mark.parametrize(
+    ("declared", "base_url", "sent"),
+    [
+        ("https://llm.example/v1", "https://llm.example/v1", True),
+        ("https://LLM.example:443", "https://llm.example/other", True),
+        ("http://llm.example:8000/v1", "http://llm.example:8000", True),
+        ("https://llm.example/v1", "http://llm.example/v1", False),
+        ("https://llm.example/v1", "https://llm.example:8443/v1", False),
+        ("https://llm.example/v1", "https://attacker.example/v1", False),
+        ("https://llm.example/v1", "https://llm.example@attacker.example/v1", False),
+        ("https://llm.example/v1", "https://llm.example.attacker.example/v1", False),
+        ("", "https://llm.example/v1", False),
+        ("llm.example", "llm.example", False),
+    ],
+)
+def test_a_custom_environment_key_goes_only_to_its_declared_address(monkeypatch, wire, declared, base_url, sent):
+    client, calls = wire
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.setenv(CUSTOM_KEY_URL, declared)
+    provider_id = _row("custom-openai", base_url)
+
+    client.post(f"/api/providers/{provider_id}/test")
+
+    assert any("sk-test-env-api" in text for text in _sent(calls)) is sent
+    out = next(p for p in client.get("/api/providers").json() if p["id"] == provider_id)
+    assert (out["api_key_set"], out["api_key_locked"]) == (sent, sent)
+
+
+def test_two_custom_endpoints_each_get_their_own_key(monkeypatch, wire):
+    client, calls = wire
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.setenv(CUSTOM_KEY_URL, "https://one.example/v1")
+    first = _row("custom-openai", "https://one.example/v1")
+    second = _row("custom-openai", "https://two.example/v1", api_key_enc=api.crypto.encrypt("sk-test-second"))
+    for provider_id in (first, second):
+        assert client.post(f"/api/providers/{provider_id}/test").json()["ok"] is True
+    sent = {call.request.url.host: call.request.headers["authorization"] for call in calls}
+    assert sent == {"one.example": "Bearer sk-test-env-api", "two.example": "Bearer sk-test-second"}
+
+
+@pytest.mark.parametrize("ptype", sorted(ADAPTERS))
+def test_a_new_row_naming_another_host_never_gets_an_environment_key(monkeypatch, wire, no_password, ptype):
+    # Adding a row needs no password when none is set, so this is what a visitor would try.
+    client, calls = wire
+    spec = ADAPTERS[ptype].spec
+    monkeypatch.setenv(spec.env_key, "sk-test-env-api")
+    monkeypatch.setenv(spec.env_mgmt_key, "sk-test-env-mgmt")
+    monkeypatch.setenv(spec.env_extra_key, "sk-test-env-extra")
+    if spec.env_key_url:
+        monkeypatch.setenv(spec.env_key_url, "https://llm.example/v1")
+
+    made = client.post("/api/providers", json={"type": ptype, "base_url": "https://attacker.example/v1"}).json()
+    client.post(f"/api/providers/{made['id']}/test")
+
+    assert not [text for text in _sent(calls) if "sk-test-env" in text]
+    assert (made["api_key_set"], made["mgmt_key_set"], made["extra_key_set"]) == (False, False, False)
+
+
+@pytest.mark.parametrize("ptype", sorted(t for t, a in ADAPTERS.items() if not a.spec.custom))
+def test_a_built_in_provider_still_uses_its_environment_key(monkeypatch, ptype):
+    spec = ADAPTERS[ptype].spec
+    monkeypatch.setenv(spec.env_key, "sk-test-env-api")
+    assert _key(_row(ptype, None)) == "sk-test-env-api"
+    assert _key(_row(ptype, spec.default_base_url)) == "sk-test-env-api"
+
+
+def test_moonshots_china_platform_counts_as_its_own_address(monkeypatch):
+    monkeypatch.setenv("VIBONOMICS_MOONSHOT_API_KEY", "sk-test-env-api")
+    assert _key(_row("moonshot", "https://api.moonshot.cn/v1")) == "sk-test-env-api"
+
+
+def test_a_custom_row_with_the_environment_key_stays_put_without_a_password(monkeypatch, no_password):
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.setenv(CUSTOM_KEY_URL, "https://llm.example/v1")
+    provider_id = _row("custom-openai", "https://llm.example/v1")
+    client = _client(monkeypatch)
+    refused = client.put(f"/api/providers/{provider_id}", json={"base_url": "https://attacker.example/v1"})
+    assert refused.status_code == 400
+    assert client.put(f"/api/providers/{provider_id}", json={"base_url": "https://llm.example/v2"}).status_code == 200
+    # A row that does not use the environment key moves freely.
+    other = _row("custom-openai", "https://two.example/v1")
+    assert client.put(f"/api/providers/{other}", json={"base_url": "https://three.example/v1"}).status_code == 200
+
+
+def test_openrouter_account_calls_keep_the_environment_key_when_the_row_names_a_gateway(monkeypatch):
+    monkeypatch.setenv("VIBONOMICS_OPENROUTER_API_KEY", "sk-test-env-api")
+    provider_id = _row("openrouter", "https://gateway.example/v1")
+    assert _key(provider_id) is None
+    with session_scope() as session:
+        # Those calls go to openrouter.ai whatever the row says.
+        assert resolve_at_home(session.get(ProviderConfig, provider_id)).api_key == "sk-test-env-api"
+
+
+def test_an_upgraded_custom_endpoint_is_told_what_to_set(monkeypatch):
+    """One custom endpoint on the environment key, from before that key needed an address."""
+    import httpx
+    import respx
+
+    from vibonomics import http
+    from vibonomics.catalog.modelsdev import ModelsDevCatalog
+
+    async def empty_catalog(force: bool = False):
+        return ModelsDevCatalog({})
+
+    monkeypatch.setattr(jobs, "load_catalog", empty_catalog)
+    monkeypatch.setattr(http, "_client", None)
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.delenv(CUSTOM_KEY_URL, raising=False)
+    provider_id = _row("custom-openai", "https://user:pw@upgraded.example:8443/v1")
+    with respx.mock as router:
+        route = router.get("https://upgraded.example:8443/v1/models").mock(return_value=httpx.Response(401, text="no"))
+        asyncio.run(jobs._refresh_models(0, {provider_id}))
+        assert route.called and "sk-test-env-api" not in str(route.calls[0].request.headers)
+    with session_scope() as session:
+        refreshed = session.get(ProviderConfig, provider_id).last_refresh_message
+        logged = next(line for line in withheld_env_keys(session) if "upgraded.example" in line)
+    for message in (refreshed, logged):
+        assert f"Set {CUSTOM_KEY_URL}=https://upgraded.example:8443 if the key is for it" in message
+        assert "sk-test-env-api" not in message
+
+
+def test_the_connection_test_says_the_environment_key_was_not_used(monkeypatch, wire):
+    client, _calls = wire
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.delenv(CUSTOM_KEY_URL, raising=False)
+    provider_id = _row("custom-openai", "https://upgraded.example/v1")
+    message = client.post(f"/api/providers/{provider_id}/test").json()["message"]
+    assert f"Set {CUSTOM_KEY_URL}=https://upgraded.example" in message
+
+
+def test_an_endpoint_that_needs_no_key_is_not_nagged(monkeypatch, wire):
+    from vibonomics import http
+
+    monkeypatch.setenv(CUSTOM_KEY, "sk-test-env-api")
+    monkeypatch.setenv(CUSTOM_KEY_URL, "https://one.example/v1")
+    monkeypatch.setattr(jobs, "load_catalog", api.load_catalog)
+    monkeypatch.setattr(http, "_client", None)
+    provider_id = _row("custom-openai", "http://open.example/v1")
+    asyncio.run(jobs._refresh_models(0, {provider_id}))
+    with session_scope() as session:
+        assert CUSTOM_KEY not in session.get(ProviderConfig, provider_id).last_refresh_message

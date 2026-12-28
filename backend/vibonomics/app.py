@@ -38,7 +38,7 @@ from .front_door import FrontDoor
 from .hosts import host_patterns
 from .http import close_client
 from .jobs import KINDS, recover_interrupted_runs, run_job, spawn
-from .provider_service import seed_providers
+from .provider_service import seed_providers, withheld_env_keys
 from .settings_store import AppSettings, load_settings
 
 log = logging.getLogger("vibonomics")
@@ -65,6 +65,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     with session_scope() as s:
         seed_providers(s)
         app_settings = load_settings(s)
+        for line in withheld_env_keys(s):
+            log.warning(line)
     runner.recover_interrupted()
     recover_interrupted_runs()
     if not await sandbox_guard.refresh():

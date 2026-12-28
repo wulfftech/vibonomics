@@ -54,7 +54,7 @@ from .jobs import failure_text
 from .orm import Balance, Model, ProviderConfig, Setting, utcnow
 from .preset_validation import FREE_TIER_WARNING, Check, Validation, cap_below, unsupported, validate_live
 from .pricing import Task, task_cost, value_of
-from .provider_service import resolve
+from .provider_service import resolve_at_home
 from .providers.openrouter import OpenRouterAdapter
 from .scoring import compute_scores, own_test_scores, score_key
 from .settings_store import (
@@ -1382,7 +1382,7 @@ def _openrouter_providers(s: Session) -> list[ProviderConfig]:
 def load_access() -> tuple[str, str | None, dict[str, Any]]:
     """Where to reach OpenRouter, with which key, and what was written before. Ranks nothing."""
     with session_scope() as s:
-        base, key, _ignored = _access([resolve(p) for p in _openrouter_providers(s)])
+        base, key, _ignored = _access([resolve_at_home(p) for p in _openrouter_providers(s)])
         return base, key, _load_state(s)
 
 
@@ -1400,7 +1400,7 @@ def load_inputs(slug: str, draft: PresetSettings | None = None, shared: dict[str
         if preset is None:
             raise PresetNotConfigured(f"{slug} is not one of the presets Vibonomics manages.")
         providers = _openrouter_providers(s)
-        resolved = [resolve(p) for p in providers]
+        resolved = [resolve_at_home(p) for p in providers]
         excluded = Excluded()
         candidates, task, profile_id = rank(s, settings, [p.id for p in providers], preset, excluded)
         state = _load_state(s)

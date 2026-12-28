@@ -139,10 +139,17 @@ function ProviderForm({
 
   const save = provider === null ? create : update;
   const baseUrlMissing = type.custom && baseUrl.trim() === '';
-  const dropsKeys =
+  const moved =
     provider !== null &&
-    (provider.api_key_set || provider.mgmt_key_set || provider.extra_key_set) &&
     originOf(baseUrl, type.default_base_url) !== originOf(provider.base_url, type.default_base_url);
+  // An environment key stays with the address it was set for, so a new address takes a typed key.
+  const locked = {
+    api: provider?.api_key_locked === true && !moved,
+    mgmt: provider?.mgmt_key_locked === true && !moved,
+    extra: provider?.extra_key_locked === true && !moved,
+  };
+  const dropsKeys =
+    moved && provider !== null && (provider.api_key_set || provider.mgmt_key_set || provider.extra_key_set);
   const optionMissing = type.options.some((o) => o.required && (options[o.key] ?? '').trim() === '');
 
   const optionPayload = () =>
@@ -191,9 +198,9 @@ function ProviderForm({
             name: name.trim() || null,
             base_url: baseUrl.trim(),
             options: optionPayload(),
-            api_key: provider.api_key_locked ? null : apiKey,
-            mgmt_key: provider.mgmt_key_locked ? null : mgmtKey,
-            extra_key: provider.extra_key_locked ? null : extraKey,
+            api_key: locked.api ? null : apiKey,
+            mgmt_key: locked.mgmt ? null : mgmtKey,
+            extra_key: locked.extra ? null : extraKey,
           },
         },
         { onSuccess: afterSave },
@@ -234,11 +241,18 @@ function ProviderForm({
                 .{' '}
               </>
             )}
-            Or set <Code>{type.env_key}</Code>.{type.models_require_key ? ' Models are only listed with a key.' : ''}
+            Or set <Code>{type.env_key}</Code>
+            {type.env_key_url && (
+              <>
+                {' '}
+                and its address in <Code>{type.env_key_url}</Code>
+              </>
+            )}
+            .{type.models_require_key ? ' Models are only listed with a key.' : ''}
           </>
         }
-        stored={provider?.api_key_set ?? false}
-        locked={provider?.api_key_locked}
+        stored={(provider?.api_key_set ?? false) && locked.api === (provider?.api_key_locked ?? false)}
+        locked={locked.api}
         envVar={type.env_key}
         value={apiKey}
         onChange={setApiKey}
@@ -251,8 +265,8 @@ function ProviderForm({
               {type.mgmt_key_help ?? ''} Or set <Code>{type.env_mgmt_key}</Code>.
             </>
           }
-          stored={provider?.mgmt_key_set ?? false}
-          locked={provider?.mgmt_key_locked}
+          stored={(provider?.mgmt_key_set ?? false) && locked.mgmt === (provider?.mgmt_key_locked ?? false)}
+          locked={locked.mgmt}
           envVar={type.env_mgmt_key}
           value={mgmtKey}
           onChange={setMgmtKey}
@@ -271,8 +285,8 @@ function ProviderForm({
               ) : null}
             </>
           }
-          stored={provider?.extra_key_set ?? false}
-          locked={provider?.extra_key_locked}
+          stored={(provider?.extra_key_set ?? false) && locked.extra === (provider?.extra_key_locked ?? false)}
+          locked={locked.extra}
           envVar={type.extra_key_env ?? undefined}
           value={extraKey}
           onChange={setExtraKey}
@@ -341,9 +355,9 @@ function ProviderForm({
                   {
                     id: provider.id,
                     body: {
-                      api_key: provider.api_key_locked ? undefined : (apiKey ?? undefined),
-                      mgmt_key: provider.mgmt_key_locked ? undefined : (mgmtKey ?? undefined),
-                      extra_key: provider.extra_key_locked ? undefined : (extraKey ?? undefined),
+                      api_key: locked.api ? undefined : (apiKey ?? undefined),
+                      mgmt_key: locked.mgmt ? undefined : (mgmtKey ?? undefined),
+                      extra_key: locked.extra ? undefined : (extraKey ?? undefined),
                       // '' is sent as it is: Save resets the override on '', so Test must too.
                       base_url: baseUrl.trim(),
                       options: optionPayload(),
