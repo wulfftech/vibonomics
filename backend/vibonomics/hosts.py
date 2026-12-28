@@ -18,7 +18,23 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".lan", ".home", ".localdomain", ".test")
 
 _HOST = re.compile(r"(?:\[([0-9a-f:.]+)\]|([a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?)\.?)(?::\d{0,5})?", re.IGNORECASE)
+_HOST_MAX = 300  # a DNS name is at most 253 characters
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+# Written out, because Python's is_global calls Teredo and 6to4 private, and those reach the internet.
+_PRIVATE_NETWORKS = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "100.64.0.0/10",
+        "::1/128",
+        "fe80::/10",
+        "fc00::/7",
+    )
+)
 
 
 def parse_ip(value: str) -> IPAddress | None:
@@ -32,8 +48,15 @@ def parse_ip(value: str) -> IPAddress | None:
     return ip
 
 
+def is_private(ip: IPAddress) -> bool:
+    """An address of this machine or of a private network. Everything else counts as the internet."""
+    return any(ip in net for net in _PRIVATE_NETWORKS)
+
+
 def parse_host(value: str) -> str | None:
     """The host in a ``Host`` header: lower case, no port, no brackets, no final dot. None when it is malformed."""
+    if len(value) > _HOST_MAX:
+        return None
     match = _HOST.fullmatch(value.strip())
     if match is None:
         return None
@@ -76,7 +99,11 @@ def matches(host: str, patterns: tuple[str, ...]) -> bool:
 
 
 def is_local_name(host: str) -> bool:
-    """A name that no public DNS record can point here: a single label, or one under a private ending."""
+    """A name that no web page's owner can point here: a single label, or one under a private ending.
+
+    A few top-level domains have had an address of their own, so a single label can be public. Only the operator of
+    such a domain could use it for rebinding.
+    """
     return "." not in host or host.endswith(LOCAL_SUFFIXES)
 
 
@@ -104,9 +131,9 @@ def url_origin(url: str | None) -> Origin | None:
     """
     try:
         parsed = httpx.URL((url or "").strip())
+        host = parsed.host.lower().rstrip(".")  # decodes an xn-- label, which can fail too
     except (httpx.InvalidURL, ValueError):
         return None
-    host = parsed.host.lower().rstrip(".")
     if parsed.scheme not in _DEFAULT_PORTS or not host:
         return None
     ip = parse_ip(host)

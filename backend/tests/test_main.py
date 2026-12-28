@@ -27,28 +27,11 @@ def _run(monkeypatch) -> dict:
     return seen
 
 
-def test_forwarded_headers_are_trusted_from_no_address_by_default(monkeypatch):
-    # A client can write them itself, and the login limit counts by the address they give.
-    monkeypatch.delenv("VIBONOMICS_FORWARDED_ALLOW_IPS", raising=False)
-    # uvicorn reads this one when it is handed None.
+def test_uvicorn_reads_no_forwarded_header_itself(monkeypatch):
+    # It would do so before the size of one is checked; ``front_door.wrap`` does it after.
     monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
-    seen = _run(monkeypatch)
-    assert seen["proxy_headers"] is False
-    assert seen["forwarded_allow_ips"] == ""
-
-
-@pytest.mark.parametrize("value", ["", "   "])
-def test_a_blank_setting_keeps_the_default(monkeypatch, value):
-    # docker-compose passes an unset variable through as an empty string.
-    monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", value)
+    monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", "192.0.2.2")
     assert _run(monkeypatch)["proxy_headers"] is False
-
-
-def test_the_operator_names_who_may_set_forwarded_headers(monkeypatch):
-    monkeypatch.setenv("VIBONOMICS_FORWARDED_ALLOW_IPS", " 127.0.0.1, 192.0.2.2 ")
-    seen = _run(monkeypatch)
-    assert seen["proxy_headers"] is True
-    assert seen["forwarded_allow_ips"] == "127.0.0.1, 192.0.2.2"
 
 
 def _access_record(path: str) -> logging.LogRecord:

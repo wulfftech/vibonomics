@@ -15,13 +15,11 @@ from pathlib import Path
 
 def main() -> None:
     os.environ["VIBONOMICS_CONFIG_DIR"] = tempfile.mkdtemp(prefix="vibonomics-openapi-")
-    # The schema lives on the inner app; a URL base would wrap it in one without docs.
-    os.environ.pop("VIBONOMICS_URL_BASE", None)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-    from vibonomics.app import create_app
+    from vibonomics.app import _api_app
 
-    sys.stdout.write(json.dumps(create_app().openapi(), indent=2, sort_keys=False))
+    sys.stdout.write(json.dumps(_api_app().openapi(), indent=2, sort_keys=False))
     sys.stdout.write("\n")
 
 

@@ -46,10 +46,7 @@ def main() -> None:
         host=cfg.host,
         port=cfg.port,
         log_level=cfg.log_level,
-        # Off unless the operator names the proxy: a client can write these headers itself, and the login limit
-        # counts by the address they give.
-        proxy_headers=bool(cfg.forwarded_allow_ips),
-        forwarded_allow_ips=cfg.forwarded_allow_ips,
+        proxy_headers=False,  # ``front_door.wrap`` reads them, once their size is checked
         server_header=False,
     )
 

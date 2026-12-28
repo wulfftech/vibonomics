@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import logging
+import os
 import re
+import socket
+import subprocess
+import sys
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from vibonomics import app as app_module
+from vibonomics import front_door
 from vibonomics.app import create_app
 from vibonomics.config import get_config
 from vibonomics.db import init_db
@@ -174,6 +182,14 @@ def test_parsing_a_host_header(header, host):
         ("192.168.1.2", {"X-Forwarded-For": "[2606:4700:4700::1111]:443"}),
         ("192.168.1.2", {"X-Real-IP": "8.8.8.8"}),
         ("192.168.1.2", {"X-Forwarded-Host": "vibonomics.example.com"}),
+        # Teredo and 6to4: Python calls some of these private.
+        ("2001:0:4136:e378:8000:63bf:3fff:fdd2", {}),
+        ("2002:808:808::1", {}),
+        ("203.0.113.9", {}),
+        ("192.168.1.2", {"Forwarded": "for=8.8.8.8"}),
+        ("192.168.1.2", {"CF-Connecting-IP": "8.8.8.8"}),
+        ("192.168.1.2", {"True-Client-IP": "8.8.8.8"}),
+        ("192.168.1.2", {"Via": "1.1 edge"}),
     ],
 )
 def test_without_a_password_the_internet_is_refused(start, client, headers):
@@ -237,6 +253,115 @@ def test_an_unlisted_proxy_is_named_once(start, caplog):
     assert caplog.text.count("Ignored X-Forwarded-For from 192.168.1.2,") == 1
 
 
+# -- header cap -------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Real-IP": "1," * 5000},
+        {"X-Forwarded-For": "1," * 5000},
+        {"X-Forwarded-Host": "a," * 5000},
+        {"X-Forwarded-Proto": "a," * 5000},
+        {"Forwarded": "for=1," * 1000},
+        {"Host": "a" * 5000},
+        {"Cookie": "a=b; " * 10000},
+        {f"X-{i}": "1" for i in range(300)},
+    ],
+    ids=lambda h: next(iter(h)),
+)
+def test_oversized_headers_are_refused_before_anything_reads_them(start, monkeypatch, headers):
+    client = start(PASSWORD="a-long-password", FORWARDED_ALLOW_IPS="192.168.1.9")
+    monkeypatch.setattr("vibonomics.front_door.parse_ip", lambda _v: pytest.fail("parsed"))
+    monkeypatch.setattr(front_door, "FrontDoor", lambda _app: pytest.fail("reached"))
+    response = client.get("/ping", headers=headers)
+    assert response.status_code == 431
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_a_long_content_length_is_refused(start):
+    response = start().post("/api/auth/login", headers={"Content-Length": "9" * 5000}, content=b"")
+    assert response.status_code == 413
+
+
+def test_only_the_last_forwarded_entries_are_parsed(start, monkeypatch):
+    client = start(PASSWORD="a-long-password", FORWARDED_ALLOW_IPS="192.168.1.9")
+    calls = []
+    real = front_door.parse_ip
+    monkeypatch.setattr(front_door, "parse_ip", lambda v: calls.append(v) or real(v))
+    assert client.get("/ping", headers={"X-Real-IP": "1," * 900, "X-Forwarded-For": "8.8.8.8"}).status_code == 200
+    assert len(calls) <= front_door.MAX_FORWARDED_ENTRIES
+
+
+def test_a_megabyte_of_forwarded_header_does_not_hold_up_another_client(tmp_path):
+    """Over a real server: one event loop serves everyone, so time spent on a header is time nobody else gets."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("VIBONOMICS_")}
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env |= {
+        "VIBONOMICS_CONFIG_DIR": str(tmp_path),
+        "VIBONOMICS_HOST": "127.0.0.1",
+        "VIBONOMICS_PORT": str(port),
+        "VIBONOMICS_PASSWORD": "a-long-password",
+        "VIBONOMICS_FORWARDED_ALLOW_IPS": "127.0.0.1",
+    }
+    # No start-up refresh: a test makes no request of its own to the network.
+    code = (
+        "import vibonomics.app as a\n"
+        "async def none(*_a, **_k): pass\n"
+        "a._startup_work = none\n"
+        "from vibonomics.__main__ import main\n"
+        "main()\n"
+    )
+
+    def ping() -> float:
+        started = time.perf_counter()
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        connection.request("GET", "/ping")
+        assert connection.getresponse().read() == b"pong"
+        connection.close()
+        return time.perf_counter() - started
+
+    head = b"GET /ping HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 8.8.8.8\r\nX-Real-IP: "
+
+    def attack(answers: list[bytes]) -> None:
+        with socket.create_connection(("127.0.0.1", port), timeout=30) as conn:
+            try:
+                conn.sendall(head + b"1," * 500_000 + b"\r\nConnection: close\r\n\r\n")
+                answers.append(conn.recv(64))
+            except ConnectionError:
+                answers.append(b"closed")
+
+    with (tmp_path / "log").open("wb") as output:
+        server = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=output, stderr=output)
+        try:
+            deadline = time.monotonic() + 60
+            while True:
+                try:
+                    ping()
+                    break
+                except OSError:
+                    assert time.monotonic() < deadline and server.poll() is None
+                    time.sleep(0.2)
+            answers: list[bytes] = []
+            threads = [threading.Thread(target=attack, args=(answers,)) for _ in range(5)]
+            for thread in threads:
+                thread.start()
+            slowest = 0.0
+            while any(thread.is_alive() for thread in threads):
+                slowest = max(slowest, ping())
+            slowest = max(slowest, ping())
+            for thread in threads:
+                thread.join()
+        finally:
+            server.kill()
+            server.wait()
+    assert len(answers) == 5 and all(a.startswith(b"HTTP/1.1 431") or a in (b"", b"closed") for a in answers), answers
+    # It was about 3 s for each of the five.
+    assert slowest < 1.5
+
+
 # -- body cap ---------------------------------------------------------------------------------------------------------
 
 
@@ -265,6 +390,26 @@ def test_every_response_carries_the_security_headers(start, base):
         if path.startswith("/api/"):
             assert headers["cache-control"] == "no-store"
     assert "immutable" in client.get(f"{base}/assets/app.js").headers["cache-control"]
+
+
+def test_an_unexpected_error_carries_the_security_headers_too(start, monkeypatch):
+    client = start(PASSWORD="a-long-password", OPEN_READ="1")
+
+    def broken(_session):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr("vibonomics.api.system.load_settings", broken)
+    response = TestClient(client.app, raise_server_exceptions=False).get("/api/system/status")
+    assert response.status_code == 500
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'self'" in response.headers["content-security-policy"]
+
+
+def test_there_is_no_api_docs_page(start):
+    client = start(PASSWORD="a-long-password")
+    client.post("/api/auth/login", json={"password": "a-long-password"})
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 200
 
 
 def test_the_page_runs_only_its_own_scripts(start):
@@ -300,7 +445,9 @@ def test_comparing_origins(a, b, same):
     assert (url_origin(a) == url_origin(b)) is same
 
 
-@pytest.mark.parametrize("url", [None, "", "llm.example.com", "ftp://llm.example.com", "https://"])
+@pytest.mark.parametrize(
+    "url", [None, "", "llm.example.com", "ftp://llm.example.com", "https://", "https://xn--llm-.example.com/v1"]
+)
 def test_what_is_not_an_origin(url):
     assert url_origin(url) is None
 

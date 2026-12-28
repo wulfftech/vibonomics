@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
-from vibonomics.app import create_app
+from vibonomics.app import _api_app, create_app
 from vibonomics.config import get_config
 from vibonomics.db import init_db, session_scope
 from vibonomics.orm import BenchmarkScore, EvalResult, EvalRun, Model, ProviderConfig
@@ -485,7 +485,7 @@ def test_a_body_with_hundreds_of_errors_gets_a_bounded_answer(client):
 
 
 def test_the_request_body_is_still_in_the_api_schema():
-    schema = create_app().openapi()
+    schema = _api_app().openapi()
     post = schema["paths"]["/api/models/value"]["post"]
     assert post["requestBody"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ValueRequest"}
     assert {"ValueRequest", "ValueModelRef", "ValueTaskIn"} <= set(schema["components"]["schemas"])

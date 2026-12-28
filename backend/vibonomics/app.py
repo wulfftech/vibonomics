@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from starlette.types import ASGIApp
 
 from . import __version__, events, sandbox_guard, scheduler
 from .api import (
@@ -34,7 +35,7 @@ from .api import (
 from .config import get_config
 from .db import init_db, session_scope
 from .evals import runner
-from .front_door import FrontDoor
+from .front_door import wrap
 from .hosts import host_patterns
 from .http import close_client
 from .jobs import KINDS, recover_interrupted_runs, run_job, spawn
@@ -65,8 +66,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     with session_scope() as s:
         seed_providers(s)
         app_settings = load_settings(s)
-        for line in withheld_env_keys(s):
-            log.warning(line)
+        try:
+            for line in withheld_env_keys(s):
+                log.warning(line)
+        except Exception:  # advice only: a row it cannot read must not stop the start
+            log.exception("Could not check which environment keys are withheld")
     runner.recover_interrupted()
     recover_interrupted_runs()
     if not await sandbox_guard.refresh():
@@ -128,7 +132,7 @@ def _api_app() -> FastAPI:
         title="Vibonomics",
         version=__version__,
         lifespan=lifespan,
-        docs_url="/api/docs",
+        docs_url=None,  # FastAPI's page runs a script from a CDN, which would hold the owner's session
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
@@ -211,7 +215,7 @@ def _mount_spa(app: FastAPI) -> None:
         if static_dir is None:
             return HTMLResponse(
                 "<h1>Vibonomics</h1><p>The web UI isn't built. Run <code>npm run build</code> in "
-                "<code>frontend/</code> or use the Docker image. API docs: <a href='api/docs'>api/docs</a>.</p>"
+                "<code>frontend/</code> or use the Docker image.</p>"
             )
         if path:
             candidate = (static_dir / path).resolve()
@@ -224,13 +228,12 @@ def _mount_spa(app: FastAPI) -> None:
         return HTMLResponse(html, headers={"Cache-Control": "no-cache", "Content-Security-Policy": page_csp(html)})
 
 
-def create_app() -> FastAPI:
+def create_app() -> ASGIApp:
     cfg = get_config()
     host_patterns(cfg.allowed_hosts)  # a bad entry stops the start, not the first request
     inner = _api_app()
     if not cfg.url_base:
-        inner.add_middleware(FrontDoor)  # added last, so it runs first
-        return inner
+        return wrap(inner)
     outer = FastAPI(lifespan=inner.router.lifespan_context, docs_url=None, redoc_url=None, openapi_url=None)
 
     @outer.get("/ping", response_class=PlainTextResponse, include_in_schema=False)
@@ -239,5 +242,4 @@ def create_app() -> FastAPI:
         return "pong"
 
     outer.mount(cfg.url_base, inner)
-    outer.add_middleware(FrontDoor)
-    return outer
+    return wrap(outer)
